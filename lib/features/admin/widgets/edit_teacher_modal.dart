@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../providers/admin_provider.dart';
+import '../utils/phone_validator.dart';
 
 class EditTeacherModal extends StatefulWidget {
   final AdminProvider provider;
@@ -32,13 +33,8 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
   ];
 
   List<String> _selectedAgeGroups = [];
+  late final List<String> _ageGroups;
   bool _isLoading = false;
-
-  final List<String> _ageGroups = [
-    'Baby Class',
-    'KG1',
-    'KG2',
-  ];
 
   @override
   void initState() {
@@ -48,7 +44,7 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
     _phoneController =
         TextEditingController(text: widget.teacher['phone'] ?? '');
 
-    final currentSubject = widget.teacher['subject'] ?? '';
+    final String currentSubject = (widget.teacher['subject'] ?? '').toString();
     if (currentSubject.isNotEmpty && currentSubject != 'غير محدد') {
       if (_subjects.contains(currentSubject)) {
         _selectedSubject = currentSubject;
@@ -58,10 +54,20 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
       }
     }
 
-    final currentAgeGroup = widget.teacher['age_group'] ?? '';
+    _ageGroups = List<String>.from(widget.provider.ageGroups);
+    final String currentAgeGroup =
+        (widget.teacher['age_group'] ?? '').toString();
     if (currentAgeGroup != 'غير محدد' && currentAgeGroup.isNotEmpty) {
-      _selectedAgeGroups =
-          currentAgeGroup.split(',').map((e) => e.trim()).toList();
+      _selectedAgeGroups = currentAgeGroup
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      for (final group in _selectedAgeGroups) {
+        if (!_ageGroups.contains(group)) {
+          _ageGroups.add(group);
+        }
+      }
     }
   }
 
@@ -88,41 +94,42 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
     setState(() => _isLoading = true);
 
     try {
+      final normalizedPhone = DigitsOnlyArabicAwareFormatter.normalizeDigits(
+        _phoneController.text.trim(),
+      );
       final success = await widget.provider.updateTeacher(
         teacherId: widget.teacher['id'],
         fullName: _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: normalizedPhone,
         subject: _selectedSubject ?? '',
         ageGroups: _selectedAgeGroups,
       );
 
+      if (!mounted) return;
       setState(() => _isLoading = false);
 
-      if (mounted) {
-        if (success) {
-          Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تم تعديل بيانات المدرس بنجاح')),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('حدث خطأ أثناء تعديل بيانات المدرس.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      setState(() => _isLoading = false);
-      if (mounted) {
+      if (success) {
+        Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('خطأ: ${e.toString()}'),
+          const SnackBar(content: Text('تم تعديل بيانات المدرس بنجاح')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('حدث خطأ أثناء تعديل بيانات المدرس.'),
             backgroundColor: Colors.red,
           ),
         );
       }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('خطأ: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -131,187 +138,200 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
     final screenWidth = MediaQuery.of(context).size.width;
     final dialogWidth = screenWidth > 900 ? 650.0 : screenWidth * 0.85;
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Container(
-        width: dialogWidth,
-        padding: const EdgeInsets.all(32),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: const Border(
-            top: BorderSide(
-              color: AppColors.sidebarBg,
-              width: 8,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: dialogWidth,
+          padding: const EdgeInsets.all(32),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: const Border(
+              top: BorderSide(
+                color: AppColors.sidebarBg,
+                width: 8,
+              ),
             ),
           ),
-        ),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'تعديل بيانات المدرس',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.sidebarBg,
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'تعديل بيانات المدرس',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.sidebarBg,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                // اسم المدرس
-                _buildFieldLabel('اسم المدرس:'),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _nameController,
-                  textAlign: TextAlign.right,
-                  validator: (val) =>
-                      val == null || val.isEmpty ? 'برجاء إدخال اسم المدرس' : null,
-                  decoration: _inputDecoration(''),
-                ),
-                const SizedBox(height: 16),
-
-                // رقم هاتف المدرس
-                _buildFieldLabel('رقم هاتف المدرس:'),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _phoneController,
-                  textAlign: TextAlign.right,
-                  keyboardType: TextInputType.phone,
-                  validator: (val) =>
-                      val == null || val.isEmpty ? 'برجاء إدخال رقم الهاتف' : null,
-                  decoration: _inputDecoration(''),
-                ),
-                const SizedBox(height: 16),
-
-                // المادة الدراسية
-                _buildFieldLabel('المادة الدراسية:'),
-                const SizedBox(height: 6),
-                DropdownButtonFormField<String>(
-                  value: _selectedSubject,
-                  alignment: AlignmentDirectional.centerEnd,
-                  items: _subjects.map((subject) {
-                    return DropdownMenuItem(
-                      value: subject,
-                      child: Text(
-                        subject,
-                        style: const TextStyle(
-                          fontFamily: 'smart_font',
-                          color: Color(0xFF2A1B38),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    setState(() {
-                      _selectedSubject = val;
-                    });
-                  },
-                  validator: (val) =>
-                      val == null || val.isEmpty ? 'برجاء اختيار المادة الدراسية' : null,
-                  decoration: _inputDecoration(''),
-                  icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF724F96)),
-                  dropdownColor: Colors.white,
-                ),
-                const SizedBox(height: 20),
-
-                // اختيار المراحل بـ Checkbox
-                _buildFieldLabel('المراحل التعليمية المسندة:'),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.black26),
-                    borderRadius: BorderRadius.circular(8),
+                  // اسم المدرس
+                  _buildFieldLabel('اسم المدرس:'),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _nameController,
+                    textAlign: TextAlign.right,
+                    validator: (val) => val == null || val.trim().isEmpty
+                        ? 'برجاء إدخال اسم المدرس'
+                        : null,
+                    decoration: _inputDecoration(''),
                   ),
-                  child: Column(
-                    children: _ageGroups.map((group) {
-                      final isSelected = _selectedAgeGroups.contains(group);
-                      return CheckboxListTile(
-                        title: Text(
-                          group,
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(fontSize: 14),
+                  const SizedBox(height: 16),
+
+                  // رقم هاتف المدرس
+                  _buildFieldLabel('رقم هاتف المدرس:'),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _phoneController,
+                    textAlign: TextAlign.right,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: const [DigitsOnlyArabicAwareFormatter()],
+                    validator: validateTeacherPhone,
+                    decoration: _inputDecoration('أدخل أي رقم هاتف (10 أرقام على الأقل)'),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // المادة الدراسية
+                  _buildFieldLabel('المادة الدراسية:'),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedSubject,
+                    alignment: AlignmentDirectional.centerEnd,
+                    items: _subjects.map((subject) {
+                      return DropdownMenuItem(
+                        value: subject,
+                        child: Text(
+                          subject,
+                          style: const TextStyle(
+                            fontFamily: 'smart_font',
+                            color: Color(0xFF2A1B38),
+                          ),
                         ),
-                        value: isSelected,
-                        activeColor: AppColors.sidebarBg,
-                        controlAffinity: ListTileControlAffinity.trailing,
-                        onChanged: (bool? checked) {
-                          setState(() {
-                            if (checked == true) {
-                              if (!_selectedAgeGroups.contains(group)) {
-                                _selectedAgeGroups.add(group);
-                              }
-                            } else {
-                              _selectedAgeGroups.remove(group);
-                            }
-                          });
-                        },
                       );
                     }).toList(),
+                    onChanged: (val) {
+                      setState(() {
+                        _selectedSubject = val;
+                      });
+                    },
+                    validator: (val) => val == null || val.isEmpty
+                        ? 'برجاء اختيار المادة الدراسية'
+                        : null,
+                    decoration: _inputDecoration(''),
+                    icon: const Icon(
+                      Icons.arrow_drop_down,
+                      color: Color(0xFF724F96),
+                    ),
+                    dropdownColor: Colors.white,
                   ),
-                ),
-                const SizedBox(height: 32),
+                  const SizedBox(height: 20),
 
-                // أزرار التحكم
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE6E6FA),
-                          side: BorderSide.none,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                  // اختيار المراحل بـ Checkbox
+                  _buildFieldLabel('المراحل التعليمية المسندة:'),
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.black26),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: _ageGroups.map((group) {
+                          final isSelected = _selectedAgeGroups.contains(group);
+                          return CheckboxListTile(
+                            title: Text(
+                              group,
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            value: isSelected,
+                            activeColor: AppColors.sidebarBg,
+                            controlAffinity: ListTileControlAffinity.trailing,
+                            onChanged: (bool? checked) {
+                              setState(() {
+                                if (checked == true) {
+                                  if (!_selectedAgeGroups.contains(group)) {
+                                    _selectedAgeGroups.add(group);
+                                  }
+                                } else {
+                                  _selectedAgeGroups.remove(group);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // أزرار التحكم
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: const Color(0xFFE6E6FA),
+                            side: BorderSide.none,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
-                        ),
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text(
-                          'إلغاء',
-                          style: TextStyle(
-                            color: Colors.black87,
-                            fontWeight: FontWeight.bold,
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text(
+                            'إلغاء',
+                            style: TextStyle(
+                              color: Colors.black87,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.addBtnBg,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.addBtnBg,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
+                          onPressed: _isLoading ? null : _submit,
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text(
+                                  'حفظ التعديلات',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                         ),
-                        onPressed: _isLoading ? null : _submit,
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text(
-                                'حفظ التعديلات',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -336,6 +356,8 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
+      hintStyle: const TextStyle(fontSize: 12, color: Colors.black38),
+      errorMaxLines: 2,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),

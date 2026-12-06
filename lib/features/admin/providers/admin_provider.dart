@@ -4,7 +4,17 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class AdminProvider extends ChangeNotifier {
-  final SupabaseClient _supabase = Supabase.instance.client;
+  AdminProvider({SupabaseClient? supabaseClient})
+      : _supabaseOverride = supabaseClient;
+
+  final SupabaseClient? _supabaseOverride;
+  SupabaseClient get _supabase => _supabaseOverride ?? Supabase.instance.client;
+
+  static const List<String> defaultAgeGroups = ['Baby Class', 'KG1', 'KG2'];
+  List<String> _ageGroups = List<String>.from(defaultAgeGroups);
+
+  /// All available age groups (defaults + Supabase `stages` + existing students/teachers).
+  List<String> get ageGroups => List.unmodifiable(_ageGroups);
 
   // بيانات الأدمن (الاسم والوصف) للعرض في الـ Sidebar
   String _adminName = 'مدير النظام';
@@ -223,12 +233,24 @@ class AdminProvider extends ChangeNotifier {
         };
       }).toList();
 
-      // 3. جلب الطلاب والتقارير اليومية
+      // 3. جلب الطلاب والتقارير اليومية والمراحل التعليمية
       final studentsRes = await _supabase.from('students').select('*');
       _students = List<Map<String, dynamic>>.from(studentsRes);
 
       final reportsRes = await _supabase.from('daily_reports').select();
       _dailyReports = List<Map<String, dynamic>>.from(reportsRes);
+
+      List<String> dbStageNames = [];
+      try {
+        final stagesRes = await _supabase.from('stages').select('name');
+        dbStageNames = List<Map<String, dynamic>>.from(stagesRes)
+            .map((s) => s['name']?.toString().trim() ?? '')
+            .where((name) => name.isNotEmpty)
+            .toList();
+      } catch (e) {
+        debugPrint('Error fetching stages: $e');
+      }
+      _rebuildAgeGroups(dbStageNames);
 
       if (_selectedStudent != null) {
         final updated =
@@ -244,6 +266,112 @@ class AdminProvider extends ChangeNotifier {
     } finally {
       _setLoading(false);
     }
+  }
+
+  /// Resolves [rawName] to a matching canonical existing age group (case-insensitive)
+  /// or returns the trimmed string when it represents a new custom age group.
+  String resolveAgeGroupName(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) return '';
+    for (final existing in _ageGroups) {
+      if (existing.toLowerCase() == trimmed.toLowerCase()) {
+        return existing;
+      }
+    }
+    return trimmed;
+  }
+
+  void _registerAgeGroupLocally(String rawName) {
+    final resolved = resolveAgeGroupName(rawName);
+    if (resolved.isNotEmpty && !_ageGroups.contains(resolved)) {
+      _ageGroups.add(resolved);
+    }
+  }
+
+  void _rebuildAgeGroups(Iterable<String> dbStages) {
+    final rebuilt = <String>[];
+    final seenLower = <String>{};
+
+    void addCandidate(String raw) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty || trimmed == 'غير محدد') return;
+      if (seenLower.add(trimmed.toLowerCase())) {
+        rebuilt.add(trimmed);
+      }
+    }
+
+    for (final stage in defaultAgeGroups) {
+      addCandidate(stage);
+    }
+    for (final stage in dbStages) {
+      addCandidate(stage);
+    }
+    for (final student in _students) {
+      addCandidate((student['age_group'] ?? '').toString());
+    }
+    for (final teacher in _teachers) {
+      final raw = (teacher['age_group'] ?? '').toString();
+      for (final part in raw.split(',')) {
+        addCandidate(part);
+      }
+    }
+
+    _ageGroups = rebuilt;
+  }
+
+  Future<dynamic> _getOrCreateStageId(String stageName) async {
+    final resolved = resolveAgeGroupName(stageName);
+    if (resolved.isEmpty) return null;
+    _registerAgeGroupLocally(resolved);
+
+    final stageRes = await _supabase
+        .from('stages')
+        .select('id')
+        .eq('name', resolved)
+        .maybeSingle();
+
+    if (stageRes != null) {
+      return stageRes['id'];
+    }
+
+    try {
+      final newStage = await _supabase
+          .from('stages')
+          .insert({'name': resolved})
+          .select()
+          .single();
+      return newStage['id'];
+    } catch (_) {
+      final retryRes = await _supabase
+          .from('stages')
+          .select('id')
+          .eq('name', resolved)
+          .maybeSingle();
+      if (retryRes != null) return retryRes['id'];
+      rethrow;
+    }
+  }
+
+  Future<dynamic> _getOrCreateSubjectId(String subjectName) async {
+    final trimmed = subjectName.trim();
+    if (trimmed.isEmpty) return null;
+
+    final subjectRes = await _supabase
+        .from('subjects')
+        .select('id')
+        .eq('name', trimmed)
+        .maybeSingle();
+
+    if (subjectRes != null) {
+      return subjectRes['id'];
+    }
+
+    final newSubject = await _supabase
+        .from('subjects')
+        .insert({'name': trimmed})
+        .select()
+        .single();
+    return newSubject['id'];
   }
 
   // إضافة مدرس مع دعم استقبال قائمة بالمراحل التعليمية Multiple Age Groups
@@ -267,26 +395,9 @@ class AdminProvider extends ChangeNotifier {
       final String teacherId = profileRes['id'];
 
       // تكرار على كل مرحلة في القائمة وإضافتها لجدول teacher_stages
-      for (String ageGroup in ageGroups) {
-        if (ageGroup.trim().isNotEmpty) {
-          var stageRes = await _supabase
-              .from('stages')
-              .select('id')
-              .eq('name', ageGroup.trim())
-              .maybeSingle();
-
-          dynamic stageId;
-          if (stageRes == null) {
-            final newStage = await _supabase
-                .from('stages')
-                .insert({'name': ageGroup.trim()})
-                .select()
-                .single();
-            stageId = newStage['id'];
-          } else {
-            stageId = stageRes['id'];
-          }
-
+      for (final ageGroup in ageGroups) {
+        final stageId = await _getOrCreateStageId(ageGroup);
+        if (stageId != null) {
           await _supabase.from('teacher_stages').insert({
             'teacher_id': teacherId,
             'stage_id': stageId,
@@ -294,25 +405,8 @@ class AdminProvider extends ChangeNotifier {
         }
       }
 
-      if (subject.trim().isNotEmpty) {
-        var subjectRes = await _supabase
-            .from('subjects')
-            .select('id')
-            .eq('name', subject.trim())
-            .maybeSingle();
-
-        dynamic subjectId;
-        if (subjectRes == null) {
-          final newSubject = await _supabase
-              .from('subjects')
-              .insert({'name': subject.trim()})
-              .select()
-              .single();
-          subjectId = newSubject['id'];
-        } else {
-          subjectId = subjectRes['id'];
-        }
-
+      final subjectId = await _getOrCreateSubjectId(subject);
+      if (subjectId != null) {
         await _supabase.from('teacher_subjects').insert({
           'teacher_id': teacherId,
           'subject_id': subjectId,
@@ -345,26 +439,9 @@ class AdminProvider extends ChangeNotifier {
       // 2. تحديث المراحل التعليمية (حذف القديمة ثم إضافة الجديدة)
       await _supabase.from('teacher_stages').delete().eq('teacher_id', teacherId);
 
-      for (String ageGroup in ageGroups) {
-        if (ageGroup.trim().isNotEmpty) {
-          var stageRes = await _supabase
-              .from('stages')
-              .select('id')
-              .eq('name', ageGroup.trim())
-              .maybeSingle();
-
-          dynamic stageId;
-          if (stageRes == null) {
-            final newStage = await _supabase
-                .from('stages')
-                .insert({'name': ageGroup.trim()})
-                .select()
-                .single();
-            stageId = newStage['id'];
-          } else {
-            stageId = stageRes['id'];
-          }
-
+      for (final ageGroup in ageGroups) {
+        final stageId = await _getOrCreateStageId(ageGroup);
+        if (stageId != null) {
           await _supabase.from('teacher_stages').insert({
             'teacher_id': teacherId,
             'stage_id': stageId,
@@ -375,25 +452,8 @@ class AdminProvider extends ChangeNotifier {
       // 3. تحديث المادة الدراسية (حذف القديمة ثم إضافة الجديدة)
       await _supabase.from('teacher_subjects').delete().eq('teacher_id', teacherId);
 
-      if (subject.trim().isNotEmpty) {
-        var subjectRes = await _supabase
-            .from('subjects')
-            .select('id')
-            .eq('name', subject.trim())
-            .maybeSingle();
-
-        dynamic subjectId;
-        if (subjectRes == null) {
-          final newSubject = await _supabase
-              .from('subjects')
-              .insert({'name': subject.trim()})
-              .select()
-              .single();
-          subjectId = newSubject['id'];
-        } else {
-          subjectId = subjectRes['id'];
-        }
-
+      final subjectId = await _getOrCreateSubjectId(subject);
+      if (subjectId != null) {
         await _supabase.from('teacher_subjects').insert({
           'teacher_id': teacherId,
           'subject_id': subjectId,
@@ -540,25 +600,32 @@ class AdminProvider extends ChangeNotifier {
     required String ageGroup,
   }) async {
     try {
+      final trimmedName = fullName.trim();
+      final trimmedPhone = parentPhone.trim();
+      final resolvedAgeGroup = resolveAgeGroupName(ageGroup);
+      if (trimmedName.isEmpty || resolvedAgeGroup.isEmpty) {
+        return false;
+      }
+
       // 1. إضافة الطالب واسترجاع بياناته
       final studentRes = await _supabase.from('students').insert({
-        'full_name': fullName,
-        'parent_phone': parentPhone,
-        'age_group': ageGroup,
+        'full_name': trimmedName,
+        'parent_phone': trimmedPhone,
+        'age_group': resolvedAgeGroup,
       }).select().single();
 
       final studentId = studentRes['id'];
+      _registerAgeGroupLocally(resolvedAgeGroup);
 
-      // 2. جلب المرحلة من جدول stages للحصول على stage_id
-      final stageRes = await _supabase
-          .from('stages')
-          .select('id')
-          .eq('name', ageGroup.trim())
-          .maybeSingle();
+      // 2. جلب أو إنشاء المرحلة في جدول stages للحصول على stage_id
+      dynamic stageId;
+      try {
+        stageId = await _getOrCreateStageId(resolvedAgeGroup);
+      } catch (stageErr) {
+        debugPrint('Error ensuring stage in DB: $stageErr');
+      }
 
-      if (stageRes != null) {
-        final stageId = stageRes['id'];
-
+      if (stageId != null) {
         // 3. جلب المعلمين المرتبطين بهذه المرحلة مباشرة من teacher_stages
         final teacherStagesRes = await _supabase
             .from('teacher_stages')
@@ -575,14 +642,14 @@ class AdminProvider extends ChangeNotifier {
             return {
               'teacher_id': teacherId,
               'title': 'طالب جديد',
-              'body': 'تم إضافة الطالب $fullName إلى مرحلة $ageGroup',
+              'body': 'تم إضافة الطالب $trimmedName إلى مرحلة $resolvedAgeGroup',
               'student_id': studentId,
               'is_read': false,
             };
           }).toList();
 
           await _supabase.from('notifications').insert(notificationsToInsert);
-          debugPrint('Notifications sent to ${teacherIds.length} teachers for: $fullName');
+          debugPrint('Notifications sent to ${teacherIds.length} teachers for: $trimmedName');
 
           // 5. إرسال Push Notification عبر OneSignal (REST API) - اختياري
           const String oneSignalAppId = "YOUR_ONESIGNAL_APP_ID";
@@ -602,8 +669,8 @@ class AdminProvider extends ChangeNotifier {
                   'channel_for_external_user_ids': 'push',
                   'headings': {'en': 'طالب جديد', 'ar': 'طالب جديد'},
                   'contents': {
-                    'en': 'تم إضافة الطالب $fullName إلى مرحلة $ageGroup',
-                    'ar': 'تم إضافة الطالب $fullName إلى مرحلة $ageGroup',
+                    'en': 'تم إضافة الطالب $trimmedName إلى مرحلة $resolvedAgeGroup',
+                    'ar': 'تم إضافة الطالب $trimmedName إلى مرحلة $resolvedAgeGroup',
                   },
                 }),
               );
@@ -612,10 +679,10 @@ class AdminProvider extends ChangeNotifier {
             }
           }
         } else {
-          debugPrint('No teachers found for stage: $ageGroup');
+          debugPrint('No teachers found for stage: $resolvedAgeGroup');
         }
       } else {
-        debugPrint('Stage not found in DB: $ageGroup — no notifications sent');
+        debugPrint('Stage not found in DB: $resolvedAgeGroup — no notifications sent');
       }
 
       await fetchDashboardData();
@@ -634,11 +701,25 @@ class AdminProvider extends ChangeNotifier {
     required String ageGroup,
   }) async {
     try {
+      final trimmedName = fullName.trim();
+      final trimmedPhone = parentPhone.trim();
+      final resolvedAgeGroup = resolveAgeGroupName(ageGroup);
+      if (trimmedName.isEmpty || resolvedAgeGroup.isEmpty) {
+        return false;
+      }
+
       await _supabase.from('students').update({
-        'full_name': fullName,
-        'parent_phone': parentPhone,
-        'age_group': ageGroup,
+        'full_name': trimmedName,
+        'parent_phone': trimmedPhone,
+        'age_group': resolvedAgeGroup,
       }).eq('id', id);
+
+      _registerAgeGroupLocally(resolvedAgeGroup);
+      try {
+        await _getOrCreateStageId(resolvedAgeGroup);
+      } catch (stageErr) {
+        debugPrint('Error ensuring stage in DB on update: $stageErr');
+      }
 
       await fetchDashboardData();
       return true;

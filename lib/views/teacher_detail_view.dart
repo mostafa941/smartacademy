@@ -1,7 +1,8 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:smart_academy/features/admin/constants/app_colors.dart';
 import 'package:smart_academy/features/admin/providers/admin_provider.dart';
+import 'package:smart_academy/features/admin/utils/phone_validator.dart';
 import 'package:smart_academy/features/admin/widgets/add_student_modal.dart';
 import 'package:smart_academy/views/teacher_attendance_days_view.dart';
 
@@ -366,7 +367,10 @@ class _TeacherDetailViewState extends State<TeacherDetailView> {
                     onPressed: () {
                       showDialog(
                         context: context,
-                        builder: (_) => AddStudentModal(provider: widget.provider),
+                        builder: (_) => AddStudentModal(
+                          provider: widget.provider,
+                          initialAgeGroup: stageName,
+                        ),
                       );
                     },
                   ),
@@ -584,6 +588,7 @@ class _TeacherDetailViewState extends State<TeacherDetailView> {
 
   // نافذة تعديل المدرس
   void _showEditTeacherDialog(BuildContext context, Map<String, dynamic> teacher) {
+    final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController(text: teacher['full_name'] ?? '');
     final phoneController = TextEditingController(text: teacher['phone'] ?? '');
     final subjectController = TextEditingController(text: teacher['subject'] ?? '');
@@ -600,42 +605,52 @@ class _TeacherDetailViewState extends State<TeacherDetailView> {
         child: AlertDialog(
           title: const Text('تعديل بيانات المدرس'),
           content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'الاسم بالكامل',
-                    border: OutlineInputBorder(),
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    validator: (val) => val == null || val.trim().isEmpty
+                        ? 'برجاء إدخال اسم المدرس'
+                        : null,
+                    decoration: const InputDecoration(
+                      labelText: 'الاسم بالكامل',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneController,
-                  decoration: const InputDecoration(
-                    labelText: 'رقم الهاتف',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: const [DigitsOnlyArabicAwareFormatter()],
+                    validator: validateTeacherPhone,
+                    decoration: const InputDecoration(
+                      labelText: 'رقم الهاتف',
+                      border: OutlineInputBorder(),
+                      errorMaxLines: 2,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: subjectController,
-                  decoration: const InputDecoration(
-                    labelText: 'المادة الدراسية',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: subjectController,
+                    decoration: const InputDecoration(
+                      labelText: 'المادة الدراسية',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: ageGroupsController,
-                  decoration: const InputDecoration(
-                    labelText: 'المراحل التعليمية (مفصولة بفواصل)',
-                    hintText: 'مثال: KG1, KG2',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: ageGroupsController,
+                    decoration: const InputDecoration(
+                      labelText: 'المراحل التعليمية (مفصولة بفواصل)',
+                      hintText: 'مثال: KG1, KG2',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           actions: [
@@ -648,22 +663,31 @@ class _TeacherDetailViewState extends State<TeacherDetailView> {
                 backgroundColor: const Color(0xFF2A1B38),
               ),
               onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+
                 final stagesList = ageGroupsController.text
                     .split(',')
                     .map((s) => s.trim())
                     .where((s) => s.isNotEmpty)
                     .toList();
 
+                final normalizedPhone =
+                    DigitsOnlyArabicAwareFormatter.normalizeDigits(
+                  phoneController.text.trim(),
+                );
+
                 final success = await widget.provider.updateTeacher(
                   teacherId: teacher['id'],
                   fullName: nameController.text.trim(),
-                  phone: phoneController.text.trim(),
+                  phone: normalizedPhone,
                   subject: subjectController.text.trim(),
                   ageGroups: stagesList,
                 );
 
-                if (context.mounted) {
+                if (ctx.mounted) {
                   Navigator.pop(ctx);
+                }
+                if (context.mounted) {
                   if (success) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('تم تعديل بيانات المدرس بنجاح')),
