@@ -38,14 +38,18 @@ class _EditStudentModalState extends State<EditStudentModal> {
 
     _ageGroups = List<String>.from(widget.provider.ageGroups);
     final current = (widget.student['age_group'] ?? '').toString().trim();
-    if (current.isNotEmpty) {
+    final fallback = _ageGroups.isNotEmpty ? _ageGroups.first : 'Baby Class';
+    if (current.isNotEmpty && current != 'غير محدد') {
       final resolved = widget.provider.resolveAgeGroupName(current);
-      if (!_ageGroups.contains(resolved)) {
-        _ageGroups.add(resolved);
+      if (_ageGroups.contains(resolved)) {
+        _selectedAgeGroup = resolved;
+      } else {
+        _selectedAgeGroup = fallback;
+        _isCustomAgeGroup = true;
+        _customAgeGroupController.text = resolved;
       }
-      _selectedAgeGroup = resolved;
     } else {
-      _selectedAgeGroup = _ageGroups.isNotEmpty ? _ageGroups.first : 'KG1';
+      _selectedAgeGroup = fallback;
     }
   }
 

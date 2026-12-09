@@ -32,8 +32,11 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
     'قرأن و سلوكيات و أداب',
   ];
 
+  final TextEditingController _customAgeGroupController =
+      TextEditingController();
   List<String> _selectedAgeGroups = [];
   late final List<String> _ageGroups;
+  bool _showCustomAgeGroupInput = false;
   bool _isLoading = false;
 
   @override
@@ -60,7 +63,7 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
     if (currentAgeGroup != 'غير محدد' && currentAgeGroup.isNotEmpty) {
       _selectedAgeGroups = currentAgeGroup
           .split(',')
-          .map((e) => e.trim())
+          .map((e) => widget.provider.resolveAgeGroupName(e))
           .where((e) => e.isNotEmpty)
           .toList();
       for (final group in _selectedAgeGroups) {
@@ -71,10 +74,34 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
     }
   }
 
+  void _addCustomAgeGroup() {
+    final stageName = widget.provider.resolveAgeGroupName(
+      _customAgeGroupController.text,
+    );
+    if (stageName.isEmpty) return;
+
+    setState(() {
+      final existingMatch = _ageGroups.firstWhere(
+        (g) => g.toLowerCase() == stageName.toLowerCase(),
+        orElse: () => '',
+      );
+      final target = existingMatch.isNotEmpty ? existingMatch : stageName;
+      if (existingMatch.isEmpty) {
+        _ageGroups.add(target);
+      }
+      if (!_selectedAgeGroups.contains(target)) {
+        _selectedAgeGroups.add(target);
+      }
+      _customAgeGroupController.clear();
+      _showCustomAgeGroupInput = false;
+    });
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _customAgeGroupController.dispose();
     super.dispose();
   }
 
@@ -274,7 +301,66 @@ class _EditTeacherModalState extends State<EditTeacherModal> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _showCustomAgeGroupInput = !_showCustomAgeGroupInput;
+                        });
+                      },
+                      icon: Icon(
+                        _showCustomAgeGroupInput
+                            ? Icons.close
+                            : Icons.add_circle_outline,
+                        size: 16,
+                        color: AppColors.sidebarBg,
+                      ),
+                      label: const Text(
+                        'إضافة فئة',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.sidebarBg,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_showCustomAgeGroupInput) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _customAgeGroupController,
+                            textAlign: TextAlign.right,
+                            decoration: _inputDecoration('اكتب اسم الفئة الجديدة'),
+                            onSubmitted: (_) => _addCustomAgeGroup(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.sidebarBg,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          onPressed: _addCustomAgeGroup,
+                          child: const Text(
+                            'إضافة',
+                            style: TextStyle(color: Colors.white, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 24),
 
                   // أزرار التحكم
                   Row(

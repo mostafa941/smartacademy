@@ -9,6 +9,7 @@ class DailyReportModel {
   final String? note;
   final int stars;
   final List<HomeworkModel> homeworks;
+  final String? teacherId;
   final String? teacherName;
   final String? teacherPhotoUrl;
   final String? subject;
@@ -24,6 +25,7 @@ class DailyReportModel {
     this.note,
     this.stars = 0,
     this.homeworks = const [],
+    this.teacherId,
     this.teacherName,
     this.teacherPhotoUrl,
     this.subject,
@@ -45,6 +47,7 @@ class DailyReportModel {
       homeworks: json['homeworks'] != null 
           ? (json['homeworks'] as List).map((hw) => HomeworkModel.fromJson(hw)).toList() 
           : [],
+      teacherId: json['teacher_id']?.toString(),
       teacherName: json['teacher_name'],
       teacherPhotoUrl: json['teacher_photo_url'],
       subject: json['subject'],

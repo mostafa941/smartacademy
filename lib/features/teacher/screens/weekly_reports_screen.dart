@@ -1,4 +1,4 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
@@ -41,22 +41,25 @@ class _WeeklyReportsScreenState extends State<WeeklyReportsScreen> {
       final startOfWeek = startOfYear.add(Duration(days: (_selectedWeek - 1) * 7));
       final endOfWeek = startOfWeek.add(const Duration(days: 6, hours: 23, minutes: 59, seconds: 59));
 
-      final startStr = startOfWeek.toIso8601String().split('T')[0];
-      final endStr = endOfWeek.toIso8601String().split('T')[0];
+      final startUtc = startOfWeek.toUtc().toIso8601String();
+      final endUtc = endOfWeek.toUtc().toIso8601String();
 
       final reportsRes = await _supabase
           .from('weekly_evaluations')
           .select('*, students(full_name, age_group, photo_url)')
-          .gte('created_at', '${startStr}T00:00:00Z')
-          .lte('created_at', '${endStr}T23:59:59Z')
+          .eq('teacher_id', widget.teacherId)
+          .gte('created_at', startUtc)
+          .lte('created_at', endUtc)
           .order('created_at', ascending: false);
 
+      if (!mounted) return;
       setState(() {
         _reports = List<Map<String, dynamic>>.from(reportsRes);
         _isLoading = false;
       });
     } catch (e) {
       debugPrint('Error fetching weekly reports: $e');
+      if (!mounted) return;
       setState(() {
         _reports = [];
         _isLoading = false;
@@ -277,7 +280,7 @@ class _WeeklyReportsScreenState extends State<WeeklyReportsScreen> {
           // Reports List
           Expanded(
             child: _isLoading
-                ? const SkeletonListLoading(itemCount: 6)
+                ? const SkeletonWeeklyReportsList(itemCount: 5)
                 : _reports.isEmpty
                     ? _buildEmpty(textColor)
                     : ListView.separated(

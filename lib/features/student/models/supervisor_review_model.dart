@@ -1,7 +1,8 @@
-﻿class SupervisorReviewModel {
+class SupervisorReviewModel {
   final String id;
   final String studentId;
   final DateTime reviewDate;
+  final String? teacherId;
   final String teacherName;
   final String? teacherPhotoUrl;
   final String subject;
@@ -12,6 +13,7 @@
     required this.id,
     required this.studentId,
     required this.reviewDate,
+    this.teacherId,
     required this.teacherName,
     this.teacherPhotoUrl,
     required this.subject,
@@ -26,6 +28,7 @@
       reviewDate: json['review_date'] != null 
           ? DateTime.parse(json['review_date']) 
           : DateTime.now(),
+      teacherId: json['teacher_id']?.toString(),
       teacherName: json['teacher_name'] ?? '',
       teacherPhotoUrl: json['teacher_photo_url'],
       subject: json['subject'] ?? '',

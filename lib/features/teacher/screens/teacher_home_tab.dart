@@ -1,4 +1,4 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'student_evaluation_screen.dart';
@@ -26,6 +26,7 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
   List<Map<String, dynamic>> _students = [];
   String _searchQuery = '';
   RealtimeChannel? _studentsChannel;
+  RealtimeChannel? _reportsChannel;
 
   // بيانات المدرس
   String _teacherSubject = 'غير محدد';
@@ -36,19 +37,37 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
     super.initState();
     _fetchTeacherInfo();
     _fetchStudents();
-    _setupRealtimeStudents();
+    _setupRealtimeListeners();
   }
 
-  void _setupRealtimeStudents() {
+  void _setupRealtimeListeners() {
     _studentsChannel = _supabase
-        .channel('public:students')
+        .channel('public:students_${widget.userId}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'students',
           callback: (payload) {
             debugPrint('🔄 Student table changed. Refreshing list...');
-            _fetchStudents();
+            _fetchStudents(showLoader: false);
+          },
+        )
+        .subscribe();
+
+    _reportsChannel = _supabase
+        .channel('public:daily_reports_${widget.userId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'daily_reports',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'teacher_id',
+            value: widget.userId,
+          ),
+          callback: (payload) {
+            debugPrint('🔄 Daily report changed. Refreshing attendance...');
+            _fetchStudents(showLoader: false);
           },
         )
         .subscribe();
@@ -57,6 +76,7 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
   @override
   void dispose() {
     _studentsChannel?.unsubscribe();
+    _reportsChannel?.unsubscribe();
     super.dispose();
   }
 
@@ -94,8 +114,10 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
     }
   }
 
-  Future<void> _fetchStudents() async {
-    setState(() => _isLoading = true);
+  Future<void> _fetchStudents({bool showLoader = true}) async {
+    if (showLoader) {
+      setState(() => _isLoading = true);
+    }
     try {
       final stagesRes = await _supabase
           .from('teacher_stages')
@@ -108,7 +130,12 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
           .toList();
 
       if (teacherStages.isEmpty) {
-        if (mounted) setState(() { _students = []; _isLoading = false; });
+        if (mounted) {
+          setState(() {
+            _students = [];
+            _isLoading = false;
+          });
+        }
         return;
       }
 
@@ -121,7 +148,12 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
       }
 
       if (teacherStages.isEmpty) {
-        if (mounted) setState(() { _students = []; _isLoading = false; });
+        if (mounted) {
+          setState(() {
+            _students = [];
+            _isLoading = false;
+          });
+        }
         return;
       }
 
@@ -130,26 +162,57 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
           .select('*')
           .filter('age_group', 'in', teacherStages);
 
-      List<Map<String, dynamic>> studentsData =
+      final List<Map<String, dynamic>> studentsData =
           List<Map<String, dynamic>>.from(studentsRes);
 
-      final todayStr = DateTime.now().toIso8601String().split('T')[0];
-      final reportsRes = await _supabase
+      final now = DateTime.now();
+      final todayStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final startOfDayUtc =
+          DateTime(now.year, now.month, now.day).toUtc().toIso8601String();
+      final endOfDayUtc = DateTime(now.year, now.month, now.day, 23, 59, 59, 999)
+          .toUtc()
+          .toIso8601String();
+
+      final byReportDateRes = await _supabase
           .from('daily_reports')
           .select('*')
           .eq('teacher_id', widget.userId)
-          .gte('created_at', '${todayStr}T00:00:00Z')
-          .lte('created_at', '${todayStr}T23:59:59Z');
+          .eq('report_date', todayStr);
 
-      List<Map<String, dynamic>> todayReports =
-          List<Map<String, dynamic>>.from(reportsRes);
+      final byCreatedAtRes = await _supabase
+          .from('daily_reports')
+          .select('*')
+          .eq('teacher_id', widget.userId)
+          .gte('created_at', startOfDayUtc)
+          .lte('created_at', endOfDayUtc);
 
-      for (var student in studentsData) {
-        final report =
-            todayReports.where((r) => r['student_id'] == student['id']).toList();
+      final Map<String, Map<String, dynamic>> mergedReports = {};
+      for (final r in (byReportDateRes as List)) {
+        final map = Map<String, dynamic>.from(r as Map);
+        mergedReports[map['id'].toString()] = map;
+      }
+      for (final r in (byCreatedAtRes as List)) {
+        final map = Map<String, dynamic>.from(r as Map);
+        mergedReports[map['id'].toString()] = map;
+      }
+      final List<Map<String, dynamic>> todayReports =
+          mergedReports.values.toList();
+
+      for (final student in studentsData) {
+        final studentIdStr = student['id']?.toString() ?? '';
+        final report = todayReports
+            .where((r) => (r['student_id']?.toString() ?? '') == studentIdStr)
+            .toList();
         if (report.isNotEmpty) {
-          final status = report.last['status'];
-          final attendance = report.last['attendance'];
+          report.sort(
+            (a, b) => (a['created_at'] ?? '')
+                .toString()
+                .compareTo((b['created_at'] ?? '').toString()),
+          );
+          final latest = report.last;
+          final status = latest['status']?.toString();
+          final attendance = latest['attendance'];
           student['is_present'] = status == 'present' || attendance == true;
           student['is_evaluated'] = true;
         } else {
@@ -248,7 +311,7 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
           const SizedBox(height: 16),
           Expanded(
             child: _isLoading
-                ? const SkeletonStudentsGrid(itemCount: 8)
+                ? const SkeletonTeacherStudentsList(itemCount: 6)
                 : _filteredStudents.isEmpty
                     ? Center(
                         child: Text(
@@ -290,7 +353,7 @@ class _TeacherHomeTabState extends State<TeacherHomeTab> {
                                   ),
                                 ),
                               );
-                              _fetchStudents();
+                              _fetchStudents(showLoader: false);
                             },
                             child: _buildStudentCard(
                               name: name,

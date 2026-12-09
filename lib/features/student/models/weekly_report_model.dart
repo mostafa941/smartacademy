@@ -1,4 +1,4 @@
-﻿class WeeklyReportModel {
+class WeeklyReportModel {
   final String id;
   final String studentId;
   final DateTime createdAt;
@@ -7,6 +7,7 @@
   final String note;
   final int weekNumber;
   final int year;
+  final String? teacherId;
   final String? teacherName;
   final String? teacherPhotoUrl;
   final String? subject;
@@ -20,6 +21,7 @@
     required this.note,
     required this.weekNumber,
     required this.year,
+    this.teacherId,
     this.teacherName,
     this.teacherPhotoUrl,
     this.subject,
@@ -43,6 +45,7 @@
       note: json['note'] ?? 'لا يوجد',
       weekNumber: weekNum,
       year: createdAt.year,
+      teacherId: json['teacher_id']?.toString(),
       teacherName: json['teacher_name'],
       teacherPhotoUrl: json['teacher_photo_url'],
       subject: json['subject'],

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/student_model.dart';
 import '../models/daily_report_model.dart';
@@ -6,7 +6,11 @@ import '../models/weekly_report_model.dart';
 import '../models/supervisor_review_model.dart';
 
 class StudentProvider extends ChangeNotifier {
-  final _supabase = Supabase.instance.client;
+  StudentProvider({SupabaseClient? supabaseClient})
+      : _supabaseOverride = supabaseClient;
+
+  final SupabaseClient? _supabaseOverride;
+  SupabaseClient get _supabase => _supabaseOverride ?? Supabase.instance.client;
 
   StudentModel? student;
   DailyReportModel? dailyReport;
@@ -143,6 +147,126 @@ class StudentProvider extends ChangeNotifier {
         .subscribe();
   }
 
+  Future<List<Map<String, dynamic>>> _enrichRowsWithTeacherInfo(
+    List<dynamic> rows, {
+    required String defaultSubject,
+  }) async {
+    final Map<String, Map<String, String?>> profileCache = {};
+    final Map<String, Map<String, String?>> nameLookupCache = {};
+    final List<Map<String, dynamic>> enriched = [];
+
+    for (final raw in rows) {
+      final row = Map<String, dynamic>.from(raw as Map);
+      String? tId = row['teacher_id']?.toString().trim();
+      String? tName = row['teacher_name']?.toString().trim();
+      String? tPhoto = row['teacher_photo_url']?.toString().trim();
+      String? tSubject =
+          row['subject']?.toString().trim() ?? row['category']?.toString().trim();
+
+      if (tId != null && tId.isNotEmpty) {
+        Map<String, String?> cached;
+        if (profileCache.containsKey(tId)) {
+          cached = profileCache[tId]!;
+        } else {
+          String? fetchedName;
+          String? fetchedPhoto;
+          String? fetchedSubject;
+
+          try {
+            final p = await _supabase
+                .from('profiles')
+                .select('full_name, avatar_url')
+                .eq('id', tId)
+                .maybeSingle();
+            if (p != null) {
+              fetchedName = p['full_name']?.toString().trim();
+              fetchedPhoto = p['avatar_url']?.toString().trim();
+            }
+          } catch (_) {}
+
+          try {
+            final subjectRes = await _supabase
+                .from('teacher_subjects')
+                .select('subjects(name)')
+                .eq('teacher_id', tId);
+            final names = (subjectRes as List)
+                .map((e) => e['subjects']?['name']?.toString().trim() ?? '')
+                .where((n) => n.isNotEmpty)
+                .toList();
+            if (names.isNotEmpty) {
+              fetchedSubject = names.join('، ');
+            }
+          } catch (_) {}
+
+          if (fetchedName == null ||
+              fetchedName.isEmpty ||
+              fetchedSubject == null ||
+              fetchedSubject.isEmpty) {
+            // Note: Subject comes from teacher_subjects; name comes from profiles.
+          }
+
+          cached = {
+            'name': fetchedName,
+            'photo': fetchedPhoto,
+            'subject': fetchedSubject,
+          };
+          profileCache[tId] = cached;
+        }
+
+        if (cached['name'] != null && cached['name']!.isNotEmpty) {
+          tName = cached['name'];
+        }
+        if (cached['photo'] != null && cached['photo']!.isNotEmpty) {
+          tPhoto = cached['photo'];
+        }
+        if (tSubject == null || tSubject.isEmpty) {
+          tSubject = cached['subject'];
+        }
+      } else if (tName != null && tName.isNotEmpty && tName != 'المدرس') {
+        Map<String, String?> cached;
+        if (nameLookupCache.containsKey(tName)) {
+          cached = nameLookupCache[tName]!;
+        } else {
+          String? resolvedId;
+          String? resolvedPhoto;
+          try {
+            final res = await _supabase
+                .from('profiles')
+                .select('id, avatar_url')
+                .eq('full_name', tName)
+                .eq('role', 'teacher')
+                .limit(1);
+            final list = res as List;
+            if (list.isNotEmpty) {
+              resolvedId = list.first['id']?.toString().trim();
+              resolvedPhoto = list.first['avatar_url']?.toString().trim();
+            }
+          } catch (_) {}
+          cached = {'id': resolvedId, 'photo': resolvedPhoto};
+          nameLookupCache[tName] = cached;
+        }
+
+        if (cached['id'] != null && cached['id']!.isNotEmpty) {
+          tId = cached['id'];
+        }
+        if (cached['photo'] != null && cached['photo']!.isNotEmpty) {
+          tPhoto = cached['photo'];
+        }
+      }
+
+      row['teacher_id'] = tId;
+      row['teacher_name'] =
+          (tName != null && tName.isNotEmpty) ? tName : 'المدرس';
+      row['teacher_photo_url'] =
+          (tPhoto != null && tPhoto.isNotEmpty) ? tPhoto : null;
+      row['subject'] =
+          (tSubject != null && tSubject.isNotEmpty) ? tSubject : defaultSubject;
+      enriched.add(row);
+    }
+
+    return enriched;
+  }
+
   Future<void> fetchReportsForDate(DateTime date) async {
     if (student == null) return;
 
@@ -154,6 +278,13 @@ class StudentProvider extends ChangeNotifier {
     try {
       final String dateString =
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+      final startOfDayUtc =
+          DateTime(date.year, date.month, date.day).toUtc().toIso8601String();
+      final endOfDayUtc =
+          DateTime(date.year, date.month, date.day, 23, 59, 59, 999)
+              .toUtc()
+              .toIso8601String();
 
       // 2. Fetch All Daily Reports
       List<dynamic> dailyResList = [];
@@ -172,55 +303,19 @@ class StudentProvider extends ChangeNotifier {
               .from('daily_reports')
               .select()
               .eq('student_id', student!.id)
-              .gte('created_at', '${dateString}T00:00:00')
-              .lte('created_at', '${dateString}T23:59:59')
+              .gte('created_at', startOfDayUtc)
+              .lte('created_at', endOfDayUtc)
               .order('created_at', ascending: false);
         } catch (_) {}
       }
 
-      List<DailyReportModel> fetchedReports = [];
-      for (var r in dailyResList) {
-        String? tName   = r['teacher_name']?.toString();   // already stored?
-        String? tPhoto  = r['teacher_photo_url']?.toString();
-        String? tSubject = r['subject']?.toString() ?? r['category']?.toString();
-        final String? tId = r['teacher_id']?.toString();
-
-        // Only do DB look-up if we still don't have the name
-        if ((tName == null || tName.isEmpty) && tId != null) {
-          try {
-            final p = await _supabase
-                .from('profiles')
-                .select('full_name, avatar_url')
-                .eq('id', tId)
-                .maybeSingle();
-            if (p != null) {
-              tName  ??= p['full_name']?.toString();
-              tPhoto ??= p['avatar_url']?.toString();
-            }
-          } catch (_) {}
-
-          try {
-            final t = await _supabase
-                .from('teachers')
-                .select('full_name, name, category')
-                .eq('id', tId)
-                .maybeSingle();
-            if (t != null) {
-              tName    ??= t['full_name']?.toString() ?? t['name']?.toString();
-              tSubject ??= t['category']?.toString();
-            }
-          } catch (_) {}
-        }
-
-        final rMap = Map<String, dynamic>.from(r);
-        rMap['teacher_name']      = (tName != null && tName.isNotEmpty) ? tName : 'المدرس';
-        rMap['teacher_photo_url'] = tPhoto;
-        rMap['subject']           = (tSubject != null && tSubject.isNotEmpty) ? tSubject : 'يومي';
-        fetchedReports.add(DailyReportModel.fromJson(rMap));
-      }
-
-      dailyReports = fetchedReports;
-      dailyReport = fetchedReports.isNotEmpty ? fetchedReports.first : null;
+      final enrichedDaily = await _enrichRowsWithTeacherInfo(
+        dailyResList,
+        defaultSubject: 'يومي',
+      );
+      dailyReports =
+          enrichedDaily.map((r) => DailyReportModel.fromJson(r)).toList();
+      dailyReport = dailyReports.isNotEmpty ? dailyReports.first : null;
 
       // 3. Fetch Supervisor Reviews - try by review_date, then created_at
       List supervisorRes = [];
@@ -244,8 +339,12 @@ class StudentProvider extends ChangeNotifier {
         } catch (_) {}
       }
 
-      todayReviews = supervisorRes
-          .map((e) => SupervisorReviewModel.fromJson(e as Map<String, dynamic>))
+      final enrichedReviews = await _enrichRowsWithTeacherInfo(
+        supervisorRes,
+        defaultSubject: '',
+      );
+      todayReviews = enrichedReviews
+          .map((e) => SupervisorReviewModel.fromJson(e))
           .toList();
 
       // 4. Fetch Weekly Report (get the latest evaluation for this student on or before the selected date)
@@ -253,13 +352,17 @@ class StudentProvider extends ChangeNotifier {
           .from('weekly_evaluations')
           .select()
           .eq('student_id', student!.id)
-          .lte('created_at', '${dateString}T23:59:59Z')
+          .lte('created_at', endOfDayUtc)
           .order('created_at', ascending: false)
           .limit(1)
           .maybeSingle();
 
       if (weeklyRes != null) {
-        weeklyReport = WeeklyReportModel.fromJson(weeklyRes);
+        final enrichedWeekly = await _enrichRowsWithTeacherInfo(
+          [weeklyRes],
+          defaultSubject: 'أسبوعي',
+        );
+        weeklyReport = WeeklyReportModel.fromJson(enrichedWeekly.first);
       } else {
         weeklyReport = null;
       }
@@ -298,47 +401,12 @@ class StudentProvider extends ChangeNotifier {
           .lte('created_at', '${endStr}T23:59:59Z')
           .order('created_at', ascending: false);
 
-      List<WeeklyReportModel> fetchedWeekly = [];
-      for (var w in (res as List)) {
-        String? tName    = w['teacher_name']?.toString();   // already stored?
-        String? tPhoto   = w['teacher_photo_url']?.toString();
-        String? tSubject = w['subject']?.toString() ?? w['category']?.toString();
-        final String? tId = w['teacher_id']?.toString();
-
-        if ((tName == null || tName.isEmpty) && tId != null) {
-          try {
-            final p = await _supabase
-                .from('profiles')
-                .select('full_name, avatar_url')
-                .eq('id', tId)
-                .maybeSingle();
-            if (p != null) {
-              tName  ??= p['full_name']?.toString();
-              tPhoto ??= p['avatar_url']?.toString();
-            }
-          } catch (_) {}
-
-          try {
-            final t = await _supabase
-                .from('teachers')
-                .select('full_name, name, category')
-                .eq('id', tId)
-                .maybeSingle();
-            if (t != null) {
-              tName    ??= t['full_name']?.toString() ?? t['name']?.toString();
-              tSubject ??= t['category']?.toString();
-            }
-          } catch (_) {}
-        }
-
-        final wMap = Map<String, dynamic>.from(w);
-        wMap['teacher_name']      = (tName != null && tName.isNotEmpty) ? tName : 'المدرس';
-        wMap['teacher_photo_url'] = tPhoto;
-        wMap['subject']           = (tSubject != null && tSubject.isNotEmpty) ? tSubject : 'أسبوعي';
-        fetchedWeekly.add(WeeklyReportModel.fromJson(wMap));
-      }
-
-      weeklyReports = fetchedWeekly;
+      final enrichedWeekly = await _enrichRowsWithTeacherInfo(
+        res as List,
+        defaultSubject: 'أسبوعي',
+      );
+      weeklyReports =
+          enrichedWeekly.map((w) => WeeklyReportModel.fromJson(w)).toList();
     } catch (e) {
       debugPrint('fetchWeeklyReports error: $e');
       weeklyReports = [];

@@ -1,4 +1,4 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -30,16 +30,56 @@ class _DailyReportsScreenState extends State<DailyReportsScreen> {
     setState(() => _isLoading = true);
     try {
       final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
-      final reportsRes = await _supabase
+      final startOfDayUtc = DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+      ).toUtc().toIso8601String();
+      final endOfDayUtc = DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        23,
+        59,
+        59,
+        999,
+      ).toUtc().toIso8601String();
+
+      final byReportDate = await _supabase
           .from('daily_reports')
           .select('*, students(full_name, age_group, photo_url)')
-          .gte('created_at', '${dateStr}T00:00:00Z')
-          .lte('created_at', '${dateStr}T23:59:59Z')
+          .eq('teacher_id', widget.teacherId)
+          .eq('report_date', dateStr)
           .order('created_at', ascending: false);
+
+      final byCreatedAt = await _supabase
+          .from('daily_reports')
+          .select('*, students(full_name, age_group, photo_url)')
+          .eq('teacher_id', widget.teacherId)
+          .gte('created_at', startOfDayUtc)
+          .lte('created_at', endOfDayUtc)
+          .order('created_at', ascending: false);
+
+      final Map<String, Map<String, dynamic>> merged = {};
+      for (final r in (byReportDate as List)) {
+        final map = Map<String, dynamic>.from(r as Map);
+        merged[map['id'].toString()] = map;
+      }
+      for (final r in (byCreatedAt as List)) {
+        final map = Map<String, dynamic>.from(r as Map);
+        merged[map['id'].toString()] = map;
+      }
+
+      final sorted = merged.values.toList()
+        ..sort(
+          (a, b) => (b['created_at'] ?? '')
+              .toString()
+              .compareTo((a['created_at'] ?? '').toString()),
+        );
 
       if (mounted) {
         setState(() {
-          _reports = List<Map<String, dynamic>>.from(reportsRes);
+          _reports = sorted;
           _isLoading = false;
         });
       }

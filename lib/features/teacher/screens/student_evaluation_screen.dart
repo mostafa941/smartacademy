@@ -51,21 +51,52 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
   @override
   void initState() {
     super.initState();
+    _loadTodayEvaluation();
     _calculateWeeklyAttendance();
+  }
+
+  String _formatLocalDate(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _loadTodayEvaluation() async {
+    try {
+      final todayStr = _formatLocalDate(DateTime.now());
+      final existing = await _supabase
+          .from('daily_reports')
+          .select('*')
+          .eq('student_id', widget.studentId)
+          .eq('teacher_id', widget.teacherId)
+          .eq('report_date', todayStr)
+          .maybeSingle();
+
+      if (existing != null && mounted) {
+        setState(() {
+          isPresent = existing['status'] == 'present' ||
+              existing['attendance'] == true;
+          ateMeal = existing['ate_meal'] == true;
+          tookBreak = existing['took_break'] == true;
+          dailyStars = (existing['stars'] as num?)?.toInt() ?? 0;
+          _dailyNoteController.text = existing['note']?.toString() ?? '';
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading today evaluation: $e');
+    }
   }
 
   Future<void> _calculateWeeklyAttendance() async {
     try {
-      // Calculate start of the week (assuming Sunday as start)
       final now = DateTime.now();
-      final startOfWeek = now.subtract(Duration(days: now.weekday % 7));
-      final startStr = startOfWeek.toIso8601String().split('T')[0];
-      
+      final startOfWeekLocal = DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: now.weekday % 7));
+      final startUtc = startOfWeekLocal.toUtc().toIso8601String();
+
       final reportsRes = await _supabase
           .from('daily_reports')
           .select('status, attendance')
           .eq('student_id', widget.studentId)
-          .gte('created_at', '${startStr}T00:00:00Z');
+          .gte('created_at', startUtc);
 
       final List reports = reportsRes as List;
       
@@ -117,11 +148,13 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
   Future<void> _saveEvaluation() async {
     setState(() => _isSaving = true);
     try {
-      final todayStr = DateTime.now().toIso8601String().split('T')[0];
+      final todayStr = _formatLocalDate(DateTime.now());
 
-      // ── 1. Fetch teacher name and photo for supervisor_reviews ──
-      String teacherName = widget.studentName.isNotEmpty ? 'المدرس' : 'المدرس';
-      String? teacherPhotoUrl;
+      // ── 1. Fetch teacher name and photo from profiles ──
+      String teacherName = widget.teacherName.trim().isNotEmpty
+          ? widget.teacherName.trim()
+          : 'المدرس';
+      String? teacherPhotoUrl = widget.teacherAvatarUrl;
       try {
         final profileRes = await _supabase
             .from('profiles')
@@ -129,26 +162,14 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
             .eq('id', widget.teacherId)
             .maybeSingle();
         if (profileRes != null) {
-          teacherName = profileRes['full_name']?.toString() ?? teacherName;
-          teacherPhotoUrl = profileRes['avatar_url']?.toString();
+          final dbName = profileRes['full_name']?.toString().trim() ?? '';
+          if (dbName.isNotEmpty) teacherName = dbName;
+          final dbAvatar = profileRes['avatar_url']?.toString().trim() ?? '';
+          if (dbAvatar.isNotEmpty) teacherPhotoUrl = dbAvatar;
         }
       } catch (_) {}
 
-      try {
-        final teacherRes = await _supabase
-            .from('teachers')
-            .select('full_name, name')
-            .eq('id', widget.teacherId)
-            .maybeSingle();
-        if (teacherRes != null) {
-          teacherName = teacherRes['full_name']?.toString() ??
-              teacherRes['name']?.toString() ??
-              'المدرس';
-        }
-      } catch (_) {}
-
-      // ── 2. Upsert daily_reports (avoid duplicates for same student+date) ──
-
+      // ── 2. Upsert daily_reports (avoid duplicates for same student+teacher+date) ──
       try {
         final existingReport = await _supabase
             .from('daily_reports')
@@ -159,8 +180,9 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
             .maybeSingle();
 
         if (existingReport != null) {
-          // Update existing report
           await _supabase.from('daily_reports').update({
+            'report_date': todayStr,
+            'date': todayStr,
             'status': isPresent ? 'present' : 'absent',
             'attendance': isPresent,
             'note': _dailyNoteController.text.trim(),
@@ -169,7 +191,6 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
             'stars': dailyStars,
           }).eq('id', existingReport['id']);
 
-          // Send absence notification if marked absent
           if (!isPresent && existingReport['status'] != 'absent') {
             try {
               await _supabase.from('notifications').insert({
@@ -183,7 +204,6 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
             }
           }
         } else {
-          // Insert new report
           await _supabase.from('daily_reports').insert({
             'student_id': widget.studentId,
             'teacher_id': widget.teacherId,
@@ -197,7 +217,6 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
             'stars': dailyStars,
           });
 
-          // Send attendance notification (present or absent)
           try {
             if (!isPresent) {
               await _supabase.from('notifications').insert({
@@ -207,15 +226,15 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
                 'body': 'تم تسجيل غيابك في حصة الأستاذ/ة $teacherName.',
               });
             } else {
-              // Send present notification with details
-              String notifBody = 'تم تسجيل حضورك في حصة الأستاذ/ة $teacherName ✅';
+              String notifBody =
+                  'تم تسجيل حضورك في حصة الأستاذ/ة $teacherName ✅';
               if (dailyStars > 0) {
                 notifBody += '\n⭐ حصلت على $dailyStars نجوم';
               }
               if (_dailyNoteController.text.trim().isNotEmpty) {
                 notifBody += '\n📝 ملاحظة: ${_dailyNoteController.text.trim()}';
               }
-              
+
               await _supabase.from('notifications').insert({
                 'student_id': widget.studentId,
                 'teacher_id': widget.teacherId,
@@ -233,11 +252,12 @@ class _StudentEvaluationScreenState extends State<StudentEvaluationScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('⚠️ حدث خطأ في حفظ التقرير اليومي: $e'),
-              backgroundColor: Colors.orange,
+              backgroundColor: Colors.red,
               duration: const Duration(seconds: 3),
             ),
           );
         }
+        return;
       }
 
       // ── 3. Save teacher attendance (if not already logged today) ──

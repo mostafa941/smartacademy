@@ -1,10 +1,30 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/student_provider.dart';
-import '../models/weekly_report_model.dart';
-import '../models/supervisor_review_model.dart';
 import '../../../core/widgets/skeleton_loading.dart';
+import '../models/supervisor_review_model.dart';
+import '../models/weekly_report_model.dart';
+import '../providers/student_provider.dart';
+import '../widgets/teacher_avatar_widget.dart';
+import 'teacher_profile_view_screen.dart';
+
+void _openTeacherProfile(
+  BuildContext context, {
+  String? teacherId,
+  String? teacherName,
+  String? teacherPhotoUrl,
+  String? subject,
+}) {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => TeacherPublicProfileScreen(
+        teacherId: teacherId,
+        teacherName: teacherName,
+        teacherPhotoUrl: teacherPhotoUrl,
+        subject: subject,
+      ),
+    ),
+  );
+}
 
 class StudentNotesTab extends StatefulWidget {
   const StudentNotesTab({super.key});
@@ -23,12 +43,13 @@ class _StudentNotesTabState extends State<StudentNotesTab>
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (_tabController.indexIsChanging) return;
-      // When switching to weekly tab, load data
       if (_tabController.index == 1) {
         final provider = context.read<StudentProvider>();
         if (provider.weeklyReports.isEmpty && !provider.isLoadingWeekly) {
           provider.fetchWeeklyReports(
-              provider.selectedWeek, provider.selectedYear);
+            provider.selectedWeek,
+            provider.selectedYear,
+          );
         }
       }
     });
@@ -40,8 +61,6 @@ class _StudentNotesTabState extends State<StudentNotesTab>
     super.dispose();
   }
 
-  // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
   static int _getWeekNumber(DateTime date) {
     final startOfYear = DateTime(date.year, 1, 1);
     final diff = date.difference(startOfYear);
@@ -50,12 +69,28 @@ class _StudentNotesTabState extends State<StudentNotesTab>
 
   String _formatDate(DateTime date) {
     const days = [
-      'Ø§Ù„Ø§Ø«Ù†ÙŠÙ†', 'Ø§Ù„Ø«Ù„Ø§Ø«Ø§Ø¡', 'Ø§Ù„Ø£Ø±Ø¨Ø¹Ø§Ø¡', 'Ø§Ù„Ø®Ù…ÙŠØ³',
-      'Ø§Ù„Ø¬Ù…Ø¹Ø©', 'Ø§Ù„Ø³Ø¨Øª', 'Ø§Ù„Ø£Ø­Ø¯'
+      'الاثنين',
+      'الثلاثاء',
+      'الأربعاء',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد',
     ];
     const months = [
-      '', 'ÙŠÙ†Ø§ÙŠØ±', 'ÙØ¨Ø±Ø§ÙŠØ±', 'Ù…Ø§Ø±Ø³', 'Ø£Ø¨Ø±ÙŠÙ„', 'Ù…Ø§ÙŠÙˆ', 'ÙŠÙˆÙ†ÙŠÙˆ',
-      'ÙŠÙˆÙ„ÙŠÙˆ', 'Ø£ØºØ³Ø·Ø³', 'Ø³Ø¨ØªÙ…Ø¨Ø±', 'Ø£ÙƒØªÙˆØ¨Ø±', 'Ù†ÙˆÙÙ…Ø¨Ø±', 'Ø¯ÙŠØ³Ù…Ø¨Ø±'
+      '',
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
     ];
     final dayName = days[date.weekday - 1];
     return '$dayName ${date.day} ${months[date.month]}';
@@ -66,26 +101,35 @@ class _StudentNotesTabState extends State<StudentNotesTab>
     final startOfWeek = startOfYear.add(Duration(days: (week - 1) * 7));
     final endOfWeek = startOfWeek.add(const Duration(days: 6));
     const months = [
-      '', 'ÙŠÙ†Ø§ÙŠØ±', 'ÙØ¨Ø±Ø§ÙŠØ±', 'Ù…Ø§Ø±Ø³', 'Ø£Ø¨Ø±ÙŠÙ„', 'Ù…Ø§ÙŠÙˆ', 'ÙŠÙˆÙ†ÙŠÙˆ',
-      'ÙŠÙˆÙ„ÙŠÙˆ', 'Ø£ØºØ³Ø·Ø³', 'Ø³Ø¨ØªÙ…Ø¨Ø±', 'Ø£ÙƒØªÙˆØ¨Ø±', 'Ù†ÙˆÙÙ…Ø¨Ø±', 'Ø¯ÙŠØ³Ù…Ø¨Ø±'
+      '',
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
     ];
-    return '${startOfWeek.day} ${months[startOfWeek.month]} â€“ ${endOfWeek.day} ${months[endOfWeek.month]}';
+    return '${startOfWeek.day} ${months[startOfWeek.month]} – ${endOfWeek.day} ${months[endOfWeek.month]}';
   }
 
   Color _ratingColor(String rating) {
     switch (rating) {
-      case 'Ù…Ù…ÙŠØ²':
+      case 'مميز':
         return Colors.green;
-      case 'Ø¬ÙŠØ¯ Ø¬Ø¯Ø§Ù‹':
+      case 'جيد جداً':
         return const Color(0xFF724F96);
-      case 'Ø¬ÙŠØ¯':
+      case 'جيد':
         return Colors.orange;
       default:
         return Colors.red;
     }
   }
-
-  // â”€â”€ Date Picker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   Future<void> _pickDate(BuildContext ctx, StudentProvider provider) async {
     final isDark = Theme.of(ctx).brightness == Brightness.dark;
@@ -116,8 +160,6 @@ class _StudentNotesTabState extends State<StudentNotesTab>
     }
   }
 
-  // â”€â”€ Week Picker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
   Future<void> _pickWeek(BuildContext ctx, StudentProvider provider) async {
     final isDark = Theme.of(ctx).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : const Color(0xFF2A1B38);
@@ -137,151 +179,150 @@ class _StudentNotesTabState extends State<StudentNotesTab>
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) {
-        return StatefulBuilder(builder: (ctx, setModalState) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Handle
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade400,
-                    borderRadius: BorderRadius.circular(2),
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade400,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Ø§Ø®ØªØ± Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(height: 20),
+                  Text(
+                    'اختر الأسبوع',
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-
-                // Year row
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: cardColor,
-                    borderRadius: BorderRadius.circular(16),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.chevron_left_rounded),
+                          color: const Color(0xFF724F96),
+                          onPressed: () => setModalState(() => tempYear--),
+                        ),
+                        Text(
+                          '$tempYear',
+                          style: TextStyle(
+                            color: textColor,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          color: tempYear >= currentYear
+                              ? Colors.grey
+                              : const Color(0xFF724F96),
+                          onPressed: tempYear >= currentYear
+                              ? null
+                              : () => setModalState(() => tempYear++),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded),
-                        color: const Color(0xFF724F96),
-                        onPressed: () =>
-                            setModalState(() => tempYear--),
-                      ),
-                      Text(
-                        '$tempYear',
-                        style: TextStyle(
-                          color: textColor,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.chevron_left_rounded),
+                          color: tempWeek <= 1
+                              ? Colors.grey
+                              : const Color(0xFF724F96),
+                          onPressed: tempWeek <= 1
+                              ? null
+                              : () => setModalState(() => tempWeek--),
+                        ),
+                        Column(
+                          children: [
+                            Text(
+                              'الأسبوع $tempWeek',
+                              style: TextStyle(
+                                color: textColor,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              _getWeekDateRange(tempWeek, tempYear),
+                              style: const TextStyle(
+                                color: Colors.grey,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          color: (tempYear >= currentYear &&
+                                  tempWeek >= currentWeek)
+                              ? Colors.grey
+                              : const Color(0xFF724F96),
+                          onPressed: (tempYear >= currentYear &&
+                                  tempWeek >= currentWeek)
+                              ? null
+                              : () => setModalState(() => tempWeek++),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        provider.changeWeek(tempWeek, tempYear);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF724F96),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_right_rounded),
-                        color: tempYear >= currentYear
-                            ? Colors.grey
-                            : const Color(0xFF724F96),
-                        onPressed: tempYear >= currentYear
-                            ? null
-                            : () => setModalState(() => tempYear++),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Week row
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: cardColor,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded),
-                        color: tempWeek <= 1 ? Colors.grey : const Color(0xFF724F96),
-                        onPressed: tempWeek <= 1
-                            ? null
-                            : () => setModalState(() => tempWeek--),
-                      ),
-                      Column(
-                        children: [
-                          Text(
-                            'Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹ $tempWeek',
-                            style: TextStyle(
-                              color: textColor,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            _getWeekDateRange(tempWeek, tempYear),
-                            style: const TextStyle(
-                                color: Colors.grey, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_right_rounded),
-                        color: (tempYear >= currentYear && tempWeek >= currentWeek)
-                            ? Colors.grey
-                            : const Color(0xFF724F96),
-                        onPressed: (tempYear >= currentYear && tempWeek >= currentWeek)
-                            ? null
-                            : () => setModalState(() => tempWeek++),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      provider.changeWeek(tempWeek, tempYear);
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF724F96),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: const Text(
-                      'Ø¹Ø±Ø¶ Ø§Ù„ØªÙ‚ÙŠÙŠÙ…Ø§Øª',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                      child: const Text(
+                        'عرض التقييمات',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          );
-        });
+                ],
+              ),
+            );
+          },
+        );
       },
     );
   }
-
-  // â”€â”€ Build â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   @override
   Widget build(BuildContext context) {
@@ -291,92 +332,86 @@ class _StudentNotesTabState extends State<StudentNotesTab>
     final tabBg = isDark ? const Color(0xFF1A1A1A) : const Color(0xFFE6E6FA);
 
     return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                'Ø§Ù„ØªÙ‚ÙŠÙŠÙ…Ø§Øª',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: textColor,
-                ),
-              ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            'التقييمات',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: textColor,
             ),
-            const SizedBox(height: 16),
-
-            // â”€â”€ Tab Bar â”€â”€
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Container(
-                height: 48,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: tabBg,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: TabBar(
-                  controller: _tabController,
-                  indicator: BoxDecoration(
-                    color: const Color(0xFF724F96),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF724F96).withValues(alpha: 0.35),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      )
-                    ],
-                  ),
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  dividerColor: Colors.transparent,
-                  labelColor: Colors.white,
-                  unselectedLabelColor: textColor.withValues(alpha: 0.5),
-                  labelStyle: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 14),
-                  tabs: const [
-                    Tab(text: 'يومية'),
-                    Tab(text: 'أسبوعية'),
-                  ],
-                ),
-              ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: tabBg,
+              borderRadius: BorderRadius.circular(16),
             ),
-            const SizedBox(height: 16),
-
-            // â”€â”€ Tab Views â”€â”€
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  _DailyView(
-                    onPickDate: _pickDate,
-                    formatDate: _formatDate,
-                    ratingColor: _ratingColor,
-                    textColor: textColor,
-                    cardColor: cardColor,
-                    isDark: isDark,
-                  ),
-                  _WeeklyView(
-                    onPickWeek: _pickWeek,
-                    getWeekDateRange: _getWeekDateRange,
-                    textColor: textColor,
-                    cardColor: cardColor,
-                    isDark: isDark,
+            child: TabBar(
+              controller: _tabController,
+              indicator: BoxDecoration(
+                color: const Color(0xFF724F96),
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF724F96).withValues(alpha: 0.35),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
                 ],
               ),
+              indicatorSize: TabBarIndicatorSize.tab,
+              dividerColor: Colors.transparent,
+              labelColor: Colors.white,
+              unselectedLabelColor: textColor.withValues(alpha: 0.5),
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+              tabs: const [
+                Tab(text: 'يومية'),
+                Tab(text: 'أسبوعية'),
+              ],
             ),
-          ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _DailyView(
+                onPickDate: _pickDate,
+                formatDate: _formatDate,
+                ratingColor: _ratingColor,
+                textColor: textColor,
+                cardColor: cardColor,
+                isDark: isDark,
+              ),
+              _WeeklyView(
+                onPickWeek: _pickWeek,
+                getWeekDateRange: _getWeekDateRange,
+                textColor: textColor,
+                cardColor: cardColor,
+                isDark: isDark,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
-
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// DAILY VIEW
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 class _DailyView extends StatelessWidget {
   final Future<void> Function(BuildContext, StudentProvider) onPickDate;
@@ -404,16 +439,19 @@ class _DailyView extends StatelessWidget {
     final isToday = DateUtils.isSameDay(selectedDate, DateTime.now());
 
     final hasContent = dailyReports.isNotEmpty || reviews.isNotEmpty;
-    
-    final Set<String> dailyNotes = dailyReports.map((e) => e.note?.trim() ?? '').where((e) => e.isNotEmpty).toSet();
-    final filteredReviews = reviews.where((r) => !dailyNotes.contains(r.notes.trim())).toList();
+
+    final Set<String> dailyNotes = dailyReports
+        .map((e) => e.note?.trim() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    final filteredReviews =
+        reviews.where((r) => !dailyNotes.contains(r.notes.trim())).toList();
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // â”€â”€ Date Picker Card â”€â”€
           GestureDetector(
             onTap: () => onPickDate(context, provider),
             child: Container(
@@ -433,23 +471,29 @@ class _DailyView extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.calendar_month_rounded,
-                            color: Colors.white, size: 16),
+                        Icon(
+                          Icons.calendar_month_rounded,
+                          color: Colors.white,
+                          size: 16,
+                        ),
                         SizedBox(width: 6),
                         Text(
-                          'ØªØºÙŠÙŠØ±',
+                          'تغيير',
                           style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold),
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -460,7 +504,9 @@ class _DailyView extends StatelessWidget {
                       Text(
                         isToday ? 'اليوم' : 'تاريخ محدد',
                         style: const TextStyle(
-                            color: Colors.white70, fontSize: 11),
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
                       ),
                       Text(
                         formatDate(selectedDate),
@@ -477,38 +523,40 @@ class _DailyView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-
           Expanded(
             child: provider.isLoading
-                ? const SkeletonListLoading(itemCount: 5)
+                ? const SkeletonStudentEvaluationsList(itemCount: 4)
                 : !hasContent
                     ? _buildEmpty(textColor)
                     : ListView(
                         children: [
-                          // â”€â”€ Daily Stars Cards â”€â”€
-                          ...dailyReports.map((daily) => _buildDailyStarsCard(
-                                stars: daily.stars,
-                                isPresent: daily.isPresent,
-                                ateMeal: daily.mealEaten,
-                                tookBreak: daily.breakTaken,
-                                note: daily.note,
-                                teacherName: daily.teacherName,
-                                teacherPhotoUrl: daily.teacherPhotoUrl,
-                                subject: daily.subject,
-                                textColor: textColor,
-                                cardColor: cardColor,
-                                isDark: isDark,
-                              )),
-
-                          // â”€â”€ Supervisor Reviews â”€â”€
-                          ...filteredReviews.map((review) => _buildReviewCard(
-                                review: review,
-                                textColor: textColor,
-                                cardColor: cardColor,
-                                isDark: isDark,
-                                ratingColor: ratingColor,
-                              )),
-
+                          ...dailyReports.map(
+                            (daily) => _buildDailyStarsCard(
+                              context: context,
+                              stars: daily.stars,
+                              isPresent: daily.isPresent,
+                              ateMeal: daily.mealEaten,
+                              tookBreak: daily.breakTaken,
+                              note: daily.note,
+                              teacherId: daily.teacherId,
+                              teacherName: daily.teacherName,
+                              teacherPhotoUrl: daily.teacherPhotoUrl,
+                              subject: daily.subject,
+                              textColor: textColor,
+                              cardColor: cardColor,
+                              isDark: isDark,
+                            ),
+                          ),
+                          ...filteredReviews.map(
+                            (review) => _buildReviewCard(
+                              context: context,
+                              review: review,
+                              textColor: textColor,
+                              cardColor: cardColor,
+                              isDark: isDark,
+                              ratingColor: ratingColor,
+                            ),
+                          ),
                           const SizedBox(height: 20),
                         ],
                       ),
@@ -523,10 +571,14 @@ class _DailyView extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.star_border_rounded, size: 64, color: Colors.grey.shade400),
+          Icon(
+            Icons.star_border_rounded,
+            size: 64,
+            color: Colors.grey.shade400,
+          ),
           const SizedBox(height: 16),
           Text(
-            'Ù„Ø§ ÙŠÙˆØ¬Ø¯ ØªÙ‚ÙŠÙŠÙ…Ø§Øª Ù„Ù‡Ø°Ø§ اليوم',
+            'لا يوجد تقييمات لهذا اليوم',
             style: TextStyle(
               color: textColor,
               fontWeight: FontWeight.bold,
@@ -544,11 +596,13 @@ class _DailyView extends StatelessWidget {
   }
 
   Widget _buildDailyStarsCard({
+    required BuildContext context,
     required int stars,
     required bool isPresent,
     required bool ateMeal,
     required bool tookBreak,
     required String? note,
+    String? teacherId,
     String? teacherName,
     String? teacherPhotoUrl,
     String? subject,
@@ -575,52 +629,66 @@ class _DailyView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          // Teacher Info Header
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      teacherName ?? 'المدرس',
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (subject != null && subject.isNotEmpty)
+                child: GestureDetector(
+                  onTap: () => _openTeacherProfile(
+                    context,
+                    teacherId: teacherId,
+                    teacherName: teacherName,
+                    teacherPhotoUrl: teacherPhotoUrl,
+                    subject: subject,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
                       Text(
-                        subject,
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 13,
+                        teacherName ?? 'المدرس',
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                  ],
+                      if (subject != null && subject.isNotEmpty)
+                        Text(
+                          subject,
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
-              _buildTeacherAvatar(
+              TeacherAvatarWidget(
                 name: teacherName,
                 photoUrl: teacherPhotoUrl,
+                onTap: () => _openTeacherProfile(
+                  context,
+                  teacherId: teacherId,
+                  teacherName: teacherName,
+                  teacherPhotoUrl: teacherPhotoUrl,
+                  subject: subject,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 16),
           Divider(color: Colors.grey.withValues(alpha: 0.2)),
           const SizedBox(height: 12),
-
-          // Attendance & Title Row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Attendance badge
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: isPresent
                       ? Colors.green.withValues(alpha: 0.1)
@@ -644,7 +712,7 @@ class _DailyView extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      isPresent ? 'Ø­Ø§Ø¶Ø±' : 'ØºØ§Ø¦Ø¨',
+                      isPresent ? 'حاضر' : 'غائب',
                       style: TextStyle(
                         color: isPresent ? Colors.green : Colors.red,
                         fontWeight: FontWeight.bold,
@@ -654,11 +722,10 @@ class _DailyView extends StatelessWidget {
                   ],
                 ),
               ),
-              // Title
               Row(
                 children: [
                   Text(
-                    'Ø§Ù„ØªÙ‚ÙŠÙŠÙ… اليومÙŠ',
+                    'التقييم اليومي',
                     style: TextStyle(
                       color: textColor,
                       fontSize: 15,
@@ -673,24 +740,24 @@ class _DailyView extends StatelessWidget {
                       color: const Color(0xFFFFCC00).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.star_rounded,
-                        color: Color(0xFFFFCC00), size: 22),
+                    child: const Icon(
+                      Icons.star_rounded,
+                      color: Color(0xFFFFCC00),
+                      size: 22,
+                    ),
                   ),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 16),
-
-          // Stars row
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(5, (i) {
               return Icon(
                 i < stars ? Icons.star_rounded : Icons.star_border_rounded,
-                color: i < stars
-                    ? const Color(0xFFFFCC00)
-                    : Colors.grey.shade300,
+                color:
+                    i < stars ? const Color(0xFFFFCC00) : Colors.grey.shade300,
                 size: 36,
               );
             }),
@@ -699,8 +766,8 @@ class _DailyView extends StatelessWidget {
           Center(
             child: Text(
               stars == 0
-                  ? 'Ù„Ù… ÙŠØªÙ… Ø§Ù„ØªÙ‚ÙŠÙŠÙ… Ø¨Ø¹Ø¯'
-                  : '$stars Ù…Ù† Ù¥ ${_starsLabel(stars)}',
+                  ? 'لم يتم التقييم بعد'
+                  : '$stars من 5 ${_starsLabel(stars)}',
               style: TextStyle(
                 color: stars == 0 ? Colors.grey : const Color(0xFFFFCC00),
                 fontWeight: FontWeight.bold,
@@ -711,26 +778,26 @@ class _DailyView extends StatelessWidget {
           const SizedBox(height: 14),
           Divider(color: Colors.grey.withValues(alpha: 0.2)),
           const SizedBox(height: 10),
-
-          // Meal & Break row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _iconChip(
                 icon: tookBreak ? Icons.check_circle : Icons.cancel,
-                label: 'Ø§Ù„Ø§Ø³ØªØ±Ø§Ø­Ø©',
+                label: 'الاستراحة',
                 active: tookBreak,
               ),
               Container(
-                  width: 1, height: 28, color: Colors.grey.withValues(alpha: 0.3)),
+                width: 1,
+                height: 28,
+                color: Colors.grey.withValues(alpha: 0.3),
+              ),
               _iconChip(
                 icon: ateMeal ? Icons.check_circle : Icons.cancel,
-                label: 'Ø§Ù„ÙˆØ¬Ø¨Ø©',
+                label: 'الوجبة',
                 active: ateMeal,
               ),
             ],
           ),
-
           if (note != null && note.trim().isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
@@ -742,7 +809,8 @@ class _DailyView extends StatelessWidget {
                     : const Color(0xFFE6E6FA),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: const Color(0xFF724F96).withValues(alpha: 0.15)),
+                  color: const Color(0xFF724F96).withValues(alpha: 0.15),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -753,12 +821,18 @@ class _DailyView extends StatelessWidget {
                       note,
                       textAlign: TextAlign.right,
                       style: TextStyle(
-                          fontSize: 13, color: textColor, height: 1.5),
+                        fontSize: 13,
+                        color: textColor,
+                        height: 1.5,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(Icons.notes_rounded,
-                      size: 16, color: Color(0xFF724F96)),
+                  const Icon(
+                    Icons.notes_rounded,
+                    size: 16,
+                    color: Color(0xFF724F96),
+                  ),
                 ],
               ),
             ),
@@ -768,8 +842,11 @@ class _DailyView extends StatelessWidget {
     );
   }
 
-  Widget _iconChip(
-      {required IconData icon, required String label, required bool active}) {
+  Widget _iconChip({
+    required IconData icon,
+    required String label,
+    required bool active,
+  }) {
     return Row(
       children: [
         Icon(
@@ -786,21 +863,22 @@ class _DailyView extends StatelessWidget {
   String _starsLabel(int stars) {
     switch (stars) {
       case 1:
-        return 'â­';
+        return '⭐';
       case 2:
-        return 'â­â­';
+        return '⭐⭐';
       case 3:
-        return 'â­â­â­';
+        return '⭐⭐⭐';
       case 4:
-        return 'â­â­â­â­';
+        return '⭐⭐⭐⭐';
       case 5:
-        return 'â­â­â­â­â­ Ù…Ù…ÙŠØ²!';
+        return '⭐⭐⭐⭐⭐ مميز!';
       default:
         return '';
     }
   }
 
   Widget _buildReviewCard({
+    required BuildContext context,
     required SupervisorReviewModel review,
     required Color textColor,
     required Color cardColor,
@@ -830,10 +908,11 @@ class _DailyView extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Badge
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: badgeColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
@@ -847,41 +926,49 @@ class _DailyView extends StatelessWidget {
                   ),
                 ),
               ),
-              // Teacher & Subject
               Row(
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        review.subject,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: textColor,
+                  GestureDetector(
+                    onTap: () => _openTeacherProfile(
+                      context,
+                      teacherId: review.teacherId,
+                      teacherName: review.teacherName,
+                      teacherPhotoUrl: review.teacherPhotoUrl,
+                      subject: review.subject,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (review.subject.trim().isNotEmpty)
+                          Text(
+                            review.subject,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: textColor,
+                            ),
+                          ),
+                        Text(
+                          'أ. ${review.teacherName}',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Ø£. ${review.teacherName}',
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(width: 12),
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor: isDark
-                        ? const Color(0xFF2A2A2A)
-                        : const Color(0xFFEEEEEE),
-                    backgroundImage: (review.teacherPhotoUrl != null && review.teacherPhotoUrl!.isNotEmpty)
-                        ? CachedNetworkImageProvider(review.teacherPhotoUrl!)
-                        : null,
-                    child: (review.teacherPhotoUrl == null || review.teacherPhotoUrl!.isEmpty)
-                        ? Icon(Icons.person_rounded, color: textColor, size: 20)
-                        : null,
+                  TeacherAvatarWidget(
+                    name: review.teacherName,
+                    photoUrl: review.teacherPhotoUrl,
+                    onTap: () => _openTeacherProfile(
+                      context,
+                      teacherId: review.teacherId,
+                      teacherName: review.teacherName,
+                      teacherPhotoUrl: review.teacherPhotoUrl,
+                      subject: review.subject,
+                    ),
                   ),
                 ],
               ),
@@ -901,61 +988,7 @@ class _DailyView extends StatelessWidget {
       ),
     );
   }
-
-  /// Builds a coloured avatar circle for a teacher
-  Widget _buildTeacherAvatar({String? name, String? photoUrl}) {
-    final bool hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
-    final String initial = (name != null && name.isNotEmpty) ? name.trim()[0] : 'Ù…';
-
-    // Pick a consistent colour based on the initial
-    final List<List<Color>> palettes = [
-      [const Color(0xFF6B4EFF), const Color(0xFF9B6BFF)],
-      [const Color(0xFF724F96), const Color(0xFF34AADC)],
-      [const Color(0xFF34C759), const Color(0xFF30D158)],
-      [const Color(0xFFFF9500), const Color(0xFFFFCC00)],
-      [const Color(0xFFFF2D55), const Color(0xFFFF6B81)],
-      [const Color(0xFF5AC8FA), const Color(0xFF724F96)],
-      [const Color(0xFFAF52DE), const Color(0xFFDA8FFF)],
-    ];
-    final colors = palettes[initial.codeUnitAt(0) % palettes.length];
-
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: hasPhoto ? null : LinearGradient(
-          colors: colors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: colors[0].withValues(alpha: 0.4),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: hasPhoto
-          ? ClipOval(child: CachedNetworkImage(imageUrl: photoUrl!, fit: BoxFit.cover, width: 44, height: 44))
-          : Center(
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-            ),
-    );
-  }
 }
-
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// WEEKLY VIEW
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 class _WeeklyView extends StatelessWidget {
   final Future<void> Function(BuildContext, StudentProvider) onPickWeek;
@@ -984,12 +1017,10 @@ class _WeeklyView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // â”€â”€ Week Picker Card â”€â”€
           GestureDetector(
             onTap: () => onPickWeek(context, provider),
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: [Color(0xFF6B4EFF), Color(0xFF9B6BFF)],
@@ -1010,22 +1041,28 @@ class _WeeklyView extends StatelessWidget {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 6),
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.date_range_rounded,
-                            color: Colors.white, size: 16),
+                        Icon(
+                          Icons.date_range_rounded,
+                          color: Colors.white,
+                          size: 16,
+                        ),
                         SizedBox(width: 6),
                         Text(
-                          'ØªØºÙŠÙŠØ±',
+                          'تغيير',
                           style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold),
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -1034,9 +1071,11 @@ class _WeeklyView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        'Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹ $week - $year',
+                        'الأسبوع $week - $year',
                         style: const TextStyle(
-                            color: Colors.white70, fontSize: 11),
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
                       ),
                       Text(
                         getWeekDateRange(week, year),
@@ -1053,16 +1092,15 @@ class _WeeklyView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-
           Expanded(
             child: provider.isLoadingWeekly
-                ? const SkeletonListLoading(itemCount: 4)
+                ? const SkeletonStudentEvaluationsList(itemCount: 4)
                 : reports.isEmpty
                     ? _buildEmpty()
                     : ListView.builder(
                         itemCount: reports.length,
                         itemBuilder: (ctx, i) =>
-                            _buildWeeklyCard(reports[i]),
+                            _buildWeeklyCard(ctx, reports[i]),
                       ),
           ),
         ],
@@ -1075,11 +1113,14 @@ class _WeeklyView extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.calendar_view_week_rounded,
-              size: 64, color: Colors.grey.shade400),
+          Icon(
+            Icons.calendar_view_week_rounded,
+            size: 64,
+            color: Colors.grey.shade400,
+          ),
           const SizedBox(height: 16),
           Text(
-            'Ù„Ø§ ÙŠÙˆØ¬Ø¯ ØªÙ‚ÙŠÙŠÙ…Ø§Øª أسبوعية',
+            'لا يوجد تقييمات أسبوعية',
             style: TextStyle(
               color: textColor,
               fontWeight: FontWeight.bold,
@@ -1088,7 +1129,7 @@ class _WeeklyView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Ø§Ø®ØªØ± Ø£Ø³Ø¨ÙˆØ¹Ø§Ù‹ Ø¢Ø®Ø± Ù„Ø¹Ø±Ø¶ Ø§Ù„ØªÙ‚ÙŠÙŠÙ…Ø§Øª',
+            'اختر أسبوعاً آخر لعرض التقييمات',
             style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
           ),
         ],
@@ -1096,7 +1137,7 @@ class _WeeklyView extends StatelessWidget {
     );
   }
 
-  Widget _buildWeeklyCard(WeeklyReportModel report) {
+  Widget _buildWeeklyCard(BuildContext context, WeeklyReportModel report) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(18),
@@ -1116,96 +1157,116 @@ class _WeeklyView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          // Teacher Info Header
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      report.teacherName ?? 'المدرس',
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (report.subject != null && report.subject!.isNotEmpty)
+                child: GestureDetector(
+                  onTap: () => _openTeacherProfile(
+                    context,
+                    teacherId: report.teacherId,
+                    teacherName: report.teacherName,
+                    teacherPhotoUrl: report.teacherPhotoUrl,
+                    subject: report.subject,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
                       Text(
-                        report.subject!,
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 13,
+                        report.teacherName ?? 'المدرس',
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                  ],
+                      if (report.subject != null && report.subject!.isNotEmpty)
+                        Text(
+                          report.subject!,
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
-              _buildTeacherAvatar(
+              TeacherAvatarWidget(
                 name: report.teacherName,
                 photoUrl: report.teacherPhotoUrl,
+                onTap: () => _openTeacherProfile(
+                  context,
+                  teacherId: report.teacherId,
+                  teacherName: report.teacherName,
+                  teacherPhotoUrl: report.teacherPhotoUrl,
+                  subject: report.subject,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 16),
           Divider(color: Colors.grey.withValues(alpha: 0.2)),
           const SizedBox(height: 12),
-
-          // Header
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Duties badge
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: report.completedDuties
-                      ? Colors.green.withValues(alpha: 0.1)
-                      : Colors.orange.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: report.completedDuties
-                        ? Colors.green.withValues(alpha: 0.4)
-                        : Colors.orange.withValues(alpha: 0.4),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      report.completedDuties
-                          ? Icons.task_alt_rounded
-                          : Icons.pending_rounded,
+                  decoration: BoxDecoration(
+                    color: report.completedDuties
+                        ? Colors.green.withValues(alpha: 0.1)
+                        : Colors.orange.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
                       color: report.completedDuties
-                          ? Colors.green
-                          : Colors.orange,
-                      size: 14,
+                          ? Colors.green.withValues(alpha: 0.4)
+                          : Colors.orange.withValues(alpha: 0.4),
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      report.completedDuties
-                          ? 'Ø£ØªÙ… Ø§Ù„ÙˆØ§Ø¬Ø¨Ø§Øª'
-                          : 'Ù„Ù… ÙŠØªÙ… Ø§Ù„ÙˆØ§Ø¬Ø¨Ø§Øª',
-                      style: TextStyle(
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        report.completedDuties
+                            ? Icons.task_alt_rounded
+                            : Icons.pending_rounded,
                         color: report.completedDuties
                             ? Colors.green
                             : Colors.orange,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                        size: 14,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          report.completedDuties
+                              ? 'أتم الواجبات'
+                              : 'لم يتم الواجبات',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: report.completedDuties
+                                ? Colors.green
+                                : Colors.orange,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              // Title
+              const SizedBox(width: 8),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'ØªÙ‚Ø±ÙŠØ± Ø£Ø³Ø¨ÙˆØ¹ÙŠ',
+                    'تقرير أسبوعي',
                     style: TextStyle(
                       color: textColor,
                       fontSize: 15,
@@ -1220,8 +1281,11 @@ class _WeeklyView extends StatelessWidget {
                       color: const Color(0xFF6B4EFF).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.calendar_view_week_rounded,
-                        color: Color(0xFF6B4EFF), size: 20),
+                    child: const Icon(
+                      Icons.calendar_view_week_rounded,
+                      color: Color(0xFF6B4EFF),
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
@@ -1230,10 +1294,8 @@ class _WeeklyView extends StatelessWidget {
           const SizedBox(height: 14),
           Divider(color: Colors.grey.withValues(alpha: 0.2)),
           const SizedBox(height: 10),
-
-          // Completed lessons
           if (report.completedLessons.isNotEmpty &&
-              report.completedLessons != 'Ù„Ø§ ÙŠÙˆØ¬Ø¯') ...[
+              report.completedLessons != 'لا يوجد') ...[
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -1242,19 +1304,23 @@ class _WeeklyView extends StatelessWidget {
                     report.completedLessons,
                     textAlign: TextAlign.right,
                     style: TextStyle(
-                        fontSize: 13, color: textColor, height: 1.5),
+                      fontSize: 13,
+                      color: textColor,
+                      height: 1.5,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.menu_book_rounded,
-                    size: 16, color: Color(0xFF6B4EFF)),
+                const Icon(
+                  Icons.menu_book_rounded,
+                  size: 16,
+                  color: Color(0xFF6B4EFF),
+                ),
               ],
             ),
             const SizedBox(height: 12),
           ],
-
-          // Note
-          if (report.note.isNotEmpty && report.note != 'Ù„Ø§ ÙŠÙˆØ¬Ø¯')
+          if (report.note.isNotEmpty && report.note != 'لا يوجد')
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
@@ -1264,7 +1330,8 @@ class _WeeklyView extends StatelessWidget {
                     : const Color(0xFFF8F5FF),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: const Color(0xFF6B4EFF).withValues(alpha: 0.15)),
+                  color: const Color(0xFF6B4EFF).withValues(alpha: 0.15),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1275,23 +1342,27 @@ class _WeeklyView extends StatelessWidget {
                       report.note,
                       textAlign: TextAlign.right,
                       style: TextStyle(
-                          fontSize: 13, color: textColor, height: 1.5),
+                        fontSize: 13,
+                        color: textColor,
+                        height: 1.5,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(Icons.notes_rounded,
-                      size: 16, color: Color(0xFF6B4EFF)),
+                  const Icon(
+                    Icons.notes_rounded,
+                    size: 16,
+                    color: Color(0xFF6B4EFF),
+                  ),
                 ],
               ),
             ),
-
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
               _formatReportDate(report.createdAt),
-              style:
-                  const TextStyle(color: Colors.grey, fontSize: 11),
+              style: const TextStyle(color: Colors.grey, fontSize: 11),
             ),
           ),
         ],
@@ -1302,58 +1373,4 @@ class _WeeklyView extends StatelessWidget {
   String _formatReportDate(DateTime date) {
     return '${date.day}/${date.month}/${date.year}';
   }
-
-  /// Builds a coloured avatar circle for a teacher
-  Widget _buildTeacherAvatar({String? name, String? photoUrl}) {
-    final bool hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
-    final String initial = (name != null && name.isNotEmpty) ? name.trim()[0] : 'Ù…';
-
-    final List<List<Color>> palettes = [
-      [const Color(0xFF6B4EFF), const Color(0xFF9B6BFF)],
-      [const Color(0xFF724F96), const Color(0xFF34AADC)],
-      [const Color(0xFF34C759), const Color(0xFF30D158)],
-      [const Color(0xFFFF9500), const Color(0xFFFFCC00)],
-      [const Color(0xFFFF2D55), const Color(0xFFFF6B81)],
-      [const Color(0xFF5AC8FA), const Color(0xFF724F96)],
-      [const Color(0xFFAF52DE), const Color(0xFFDA8FFF)],
-    ];
-    final colors = palettes[initial.codeUnitAt(0) % palettes.length];
-
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: hasPhoto
-            ? null
-            : LinearGradient(
-                colors: colors,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-        boxShadow: [
-          BoxShadow(
-            color: colors[0].withValues(alpha: 0.4),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: hasPhoto
-          ? ClipOval(
-              child: CachedNetworkImage(imageUrl: photoUrl!,
-                  fit: BoxFit.cover, width: 44, height: 44))
-          : Center(
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-            ),
-    );
-  }
 }
-

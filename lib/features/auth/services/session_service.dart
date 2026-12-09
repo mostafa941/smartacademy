@@ -1,4 +1,4 @@
-﻿import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// خدمة إدارة جلسة المستخدم باستخدام SharedPreferences
 /// تحفظ بيانات المستخدم محليًا لتذكر تسجيل الدخول بين الجلسات
@@ -22,6 +22,14 @@ class SessionService {
     await prefs.setString(_keyUserName, userName);
     await prefs.setString(_keyRole, role);
     await prefs.setString(_keyPhone, phone);
+  }
+
+  /// تحديث اسم المستخدم المحفوظ في الجلسة الحالية
+  static Future<void> updateUserName(String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyUserName, trimmed);
   }
 
   /// التحقق من وجود جلسة نشطة

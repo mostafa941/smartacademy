@@ -1,22 +1,25 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../providers/theme_provider.dart';
 import '../../../services/cloudinary_service.dart';
+import '../../auth/services/session_service.dart';
 
 class TeacherProfileTab extends StatefulWidget {
   final String userId;
   final VoidCallback onBackToHome;
   final void Function(String)? onAvatarUpdated;
+  final void Function(String)? onNameUpdated;
 
   const TeacherProfileTab({
     super.key,
     required this.userId,
     required this.onBackToHome,
     this.onAvatarUpdated,
+    this.onNameUpdated,
   });
 
   @override
@@ -51,14 +54,14 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
       // Fetch profile data
       final profileRes = await _supabase
           .from('profiles')
-          .select('full_name, avatar_url, job_description')
+          .select('full_name, avatar_url, description')
           .eq('id', widget.userId)
           .maybeSingle();
 
       if (profileRes != null) {
-        _fullName = profileRes['full_name'] ?? '';
-        _avatarUrl = profileRes['avatar_url'] ?? '';
-        _jobDescription = profileRes['job_description'] ?? '';
+        _fullName = profileRes['full_name']?.toString() ?? '';
+        _avatarUrl = profileRes['avatar_url']?.toString() ?? '';
+        _jobDescription = profileRes['description']?.toString() ?? '';
       }
 
       // Fetch teacher subjects
@@ -107,30 +110,55 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
   }
 
   Future<void> _saveProfile() async {
+    final trimmedName = _nameController.text.trim();
+    final trimmedDesc = _descController.text.trim();
+
+    if (trimmedName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('برجاء إدخال الاسم الكامل'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
     try {
       await _supabase.from('profiles').update({
-        'full_name': _nameController.text.trim(),
-        'job_description': _descController.text.trim(),
+        'full_name': trimmedName,
+        'description': trimmedDesc,
       }).eq('id', widget.userId);
 
-      _fullName = _nameController.text.trim();
-      _jobDescription = _descController.text.trim();
+      _fullName = trimmedName;
+      _jobDescription = trimmedDesc;
+
+      await SessionService.updateUserName(trimmedName);
+      widget.onNameUpdated?.call(trimmedName);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم حفظ التعديلات بنجاح')),
+          const SnackBar(
+            content: Text('تم حفظ التعديلات بنجاح'),
+            backgroundColor: Colors.green,
+          ),
         );
-        setState(() {
-          _isSaving = false;
-        });
       }
     } catch (e) {
       debugPrint('Error saving profile: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('حدث خطأ أثناء الحفظ')),
+          const SnackBar(
+            content: Text('حدث خطأ أثناء الحفظ، تأكد من الاتصال وحاول مرة أخرى'),
+            backgroundColor: Colors.red,
+          ),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
       }
     }
   }
@@ -153,12 +181,15 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
 
         if (mounted) {
           setState(() {
-            _avatarUrl = secureUrl!;
+            _avatarUrl = secureUrl;
             _isUploading = false;
           });
-          widget.onAvatarUpdated?.call(secureUrl!);
+          widget.onAvatarUpdated?.call(secureUrl);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تم تحديث الصورة بنجاح!')),
+            const SnackBar(
+              content: Text('تم تحديث الصورة بنجاح!'),
+              backgroundColor: Colors.green,
+            ),
           );
         }
       } else {
@@ -334,7 +365,7 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
 
                     // Form section
                     Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'الاسم الكامل',
@@ -410,7 +441,7 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
                           child: ElevatedButton(
                             onPressed: _isSaving ? null : _saveProfile,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF2A1B38),
+                              backgroundColor: const Color(0xFF724F96),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -445,13 +476,6 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Switch(
-                                    value: themeProvider.isDarkMode,
-                                    onChanged: (value) {
-                                      themeProvider.toggleTheme();
-                                    },
-                                    activeColor: const Color(0xFF2A1B38),
-                                  ),
                                   Text(
                                     'الوضع الليلي',
                                     style: TextStyle(
@@ -459,6 +483,13 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
                                       fontSize: 16,
                                       fontWeight: FontWeight.w600,
                                     ),
+                                  ),
+                                  Switch(
+                                    value: themeProvider.isDarkMode,
+                                    onChanged: (value) {
+                                      themeProvider.toggleTheme();
+                                    },
+                                    activeThumbColor: const Color(0xFF724F96),
                                   ),
                                 ],
                               ),
@@ -475,7 +506,10 @@ class _TeacherProfileTabState extends State<TeacherProfileTab> {
                           child: OutlinedButton(
                             onPressed: widget.onBackToHome,
                             style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: textColor.withOpacity(0.3)),
+                              foregroundColor: textColor,
+                              side: BorderSide(
+                                color: textColor.withValues(alpha: 0.3),
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),

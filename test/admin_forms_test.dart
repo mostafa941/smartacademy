@@ -8,27 +8,6 @@ import 'package:smart_academy/features/admin/widgets/edit_student_modal.dart';
 import 'package:smart_academy/features/admin/widgets/edit_teacher_modal.dart';
 
 class FakeAdminProvider extends AdminProvider {
-  FakeAdminProvider({List<String>? initialAgeGroups}) {
-    if (initialAgeGroups != null) {
-      for (final g in initialAgeGroups) {
-        _extraAgeGroups.add(g);
-      }
-    }
-  }
-
-  final List<String> _extraAgeGroups = [];
-
-  @override
-  List<String> get ageGroups {
-    final combined = List<String>.from(super.ageGroups);
-    for (final g in _extraAgeGroups) {
-      if (!combined.any((e) => e.toLowerCase() == g.toLowerCase())) {
-        combined.add(g);
-      }
-    }
-    return List.unmodifiable(combined);
-  }
-
   String? lastStudentName;
   String? lastStudentPhone;
   String? lastStudentAgeGroup;
@@ -57,12 +36,7 @@ class FakeAdminProvider extends AdminProvider {
   }) async {
     lastStudentName = fullName;
     lastStudentPhone = parentPhone;
-    final resolved = resolveAgeGroupName(ageGroup);
-    lastStudentAgeGroup = resolved;
-    if (resolved.isNotEmpty &&
-        !ageGroups.any((e) => e.toLowerCase() == resolved.toLowerCase())) {
-      _extraAgeGroups.add(resolved);
-    }
+    lastStudentAgeGroup = resolveAgeGroupName(ageGroup);
     notifyListeners();
     return true;
   }
@@ -77,12 +51,7 @@ class FakeAdminProvider extends AdminProvider {
     lastUpdatedStudentId = id;
     lastUpdatedStudentName = fullName;
     lastUpdatedStudentPhone = parentPhone;
-    final resolved = resolveAgeGroupName(ageGroup);
-    lastUpdatedStudentAgeGroup = resolved;
-    if (resolved.isNotEmpty &&
-        !ageGroups.any((e) => e.toLowerCase() == resolved.toLowerCase())) {
-      _extraAgeGroups.add(resolved);
-    }
+    lastUpdatedStudentAgeGroup = resolveAgeGroupName(ageGroup);
     notifyListeners();
     return true;
   }
@@ -98,13 +67,6 @@ class FakeAdminProvider extends AdminProvider {
     lastTeacherPhone = phone;
     lastTeacherSubject = subject;
     lastTeacherAgeGroups = List<String>.from(ageGroups);
-    for (final g in ageGroups) {
-      final resolved = resolveAgeGroupName(g);
-      if (resolved.isNotEmpty &&
-          !this.ageGroups.any((e) => e.toLowerCase() == resolved.toLowerCase())) {
-        _extraAgeGroups.add(resolved);
-      }
-    }
     notifyListeners();
     return true;
   }
@@ -235,13 +197,13 @@ void main() {
 
       expect(provider.lastStudentName, 'ليان أحمد');
       expect(provider.lastStudentAgeGroup, 'KG3');
-      expect(provider.ageGroups, contains('KG3'));
+      expect(provider.ageGroups, ['Baby Class', 'KG1', 'KG2']);
     });
   });
 
   group('EditStudentModal', () {
     testWidgets('preserves custom age group and allows adding another custom one', (tester) async {
-      final provider = FakeAdminProvider(initialAgeGroups: ['KG3']);
+      final provider = FakeAdminProvider();
       await tester.pumpWidget(
         _wrapModal(
           EditStudentModal(
@@ -258,22 +220,23 @@ void main() {
 
       expect(find.text('KG3'), findsOneWidget);
 
-      await tester.tap(find.text('إضافة فئة جديدة'));
-      await tester.pumpAndSettle();
-
       await tester.enterText(find.byType(TextFormField).at(2), 'تمهيدي');
       await tester.tap(find.text('حفظ التعديلات'));
       await tester.pumpAndSettle();
 
       expect(provider.lastUpdatedStudentAgeGroup, 'تمهيدي');
-      expect(provider.ageGroups, contains('تمهيدي'));
+      expect(provider.ageGroups, ['Baby Class', 'KG1', 'KG2']);
     });
   });
 
   group('AddTeacherModal & EditTeacherModal phone validation', () {
     testWidgets('AddTeacherModal rejects < 10 digits and accepts any 10+ digits', (tester) async {
-      final provider = FakeAdminProvider(initialAgeGroups: ['KG3']);
+      final provider = FakeAdminProvider();
       await tester.pumpWidget(_wrapModal(AddTeacherModal(provider: provider)));
+
+      expect(find.text('Baby Class'), findsOneWidget);
+      expect(find.text('KG1'), findsOneWidget);
+      expect(find.text('KG2'), findsOneWidget);
 
       // Name & short 9-digit phone
       await tester.enterText(find.byType(TextFormField).at(0), 'أ. هدى');
@@ -285,9 +248,9 @@ void main() {
       await tester.tap(find.text('Math').last);
       await tester.pumpAndSettle();
 
-      // Select custom age group chip KG3 from provider
-      await tester.ensureVisible(find.text('KG3'));
-      await tester.tap(find.text('KG3'));
+      // Select preset age group chip KG1
+      await tester.ensureVisible(find.text('KG1'));
+      await tester.tap(find.text('KG1'));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('اضافة المدرس'));
@@ -310,7 +273,7 @@ void main() {
       expect(provider.lastTeacherName, 'أ. هدى');
       expect(provider.lastTeacherPhone, '0501234567');
       expect(provider.lastTeacherSubject, 'Math');
-      expect(provider.lastTeacherAgeGroups, ['KG3']);
+      expect(provider.lastTeacherAgeGroups, ['KG1']);
     });
 
     testWidgets('AddTeacherModal allows adding custom stage and any >= 10 digit phone', (tester) async {
@@ -340,11 +303,11 @@ void main() {
 
       expect(provider.lastTeacherPhone, '18005550199');
       expect(provider.lastTeacherAgeGroups, ['Pre-KG']);
-      expect(provider.ageGroups, contains('Pre-KG'));
+      expect(provider.ageGroups, ['Baby Class', 'KG1', 'KG2']);
     });
 
-    testWidgets('EditTeacherModal validates min 10 digits and lists custom stages', (tester) async {
-      final provider = FakeAdminProvider(initialAgeGroups: ['KG3']);
+    testWidgets('EditTeacherModal validates min 10 digits and allows adding custom stage', (tester) async {
+      final provider = FakeAdminProvider();
       await tester.pumpWidget(
         _wrapModal(
           EditTeacherModal(
@@ -360,6 +323,9 @@ void main() {
         ),
       );
 
+      expect(find.text('Baby Class'), findsOneWidget);
+      expect(find.text('KG1'), findsOneWidget);
+      expect(find.text('KG2'), findsOneWidget);
       expect(find.text('KG3'), findsOneWidget);
 
       await tester.ensureVisible(find.byType(TextFormField).at(1));
@@ -374,6 +340,15 @@ void main() {
       );
       expect(provider.lastUpdatedTeacherPhone, isNull);
 
+      await tester.ensureVisible(find.text('إضافة فئة'));
+      await tester.tap(find.text('إضافة فئة'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('إضافة'));
+      await tester.enterText(find.byType(TextField).last, 'Pre-KG');
+      await tester.tap(find.text('إضافة'));
+      await tester.pumpAndSettle();
+
       await tester.ensureVisible(find.byType(TextFormField).at(1));
       await tester.enterText(find.byType(TextFormField).at(1), '966501234567');
       await tester.ensureVisible(find.text('حفظ التعديلات'));
@@ -381,7 +356,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(provider.lastUpdatedTeacherPhone, '966501234567');
-      expect(provider.lastUpdatedTeacherAgeGroups, ['KG3']);
+      expect(provider.lastUpdatedTeacherAgeGroups, ['KG3', 'Pre-KG']);
+      expect(provider.ageGroups, ['Baby Class', 'KG1', 'KG2']);
     });
   });
 }

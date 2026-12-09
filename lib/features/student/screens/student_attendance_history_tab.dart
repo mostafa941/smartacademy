@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/student_provider.dart';
@@ -71,7 +71,7 @@ class _StudentAttendanceHistoryTabState
           const SizedBox(height: 20),
           Expanded(
             child: _isLoading
-                ? const SkeletonListLoading(itemCount: 8)
+                ? const SkeletonAttendanceHistoryList(itemCount: 8)
                 : _error != null
                     ? Center(
                         child: Text(

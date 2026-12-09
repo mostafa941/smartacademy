@@ -1,18 +1,18 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
-import '../../../providers/theme_provider.dart';
-import 'teacher_home_tab.dart';
-import 'categories_tab.dart';
-import 'settings_tab.dart';
-import 'notifications_screen.dart';
-import 'teacher_profile_tab.dart';
-import '../widgets/teacher_drawer.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
+import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../providers/theme_provider.dart';
+import '../widgets/teacher_drawer.dart';
+import 'categories_tab.dart';
+import 'notifications_screen.dart';
+import 'settings_tab.dart';
+import 'teacher_home_tab.dart';
+import 'teacher_profile_tab.dart';
 
 class TeacherMainLayout extends StatefulWidget {
   final String userId;
@@ -33,12 +33,14 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
   String? _filterCategory;
   int _unreadCount = 0;
   String? _avatarUrl;
+  late String _teacherName;
   final SupabaseClient _supabase = Supabase.instance.client;
   RealtimeChannel? _notificationsChannel;
 
   @override
   void initState() {
     super.initState();
+    _teacherName = widget.userName;
     _fetchUnreadCount();
     _fetchAvatarUrl();
 
@@ -62,7 +64,7 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
             value: widget.userId,
           ),
           callback: (payload) {
-            debugPrint('ðŸ”” New notification received via Realtime: $payload');
+            debugPrint('🔔 New notification received via Realtime: $payload');
             _fetchUnreadCount();
           },
         )
@@ -96,12 +98,16 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
     try {
       final res = await _supabase
           .from('profiles')
-          .select('avatar_url')
+          .select('full_name, avatar_url')
           .eq('id', widget.userId)
           .maybeSingle();
       if (res != null && mounted) {
+        final dbName = res['full_name']?.toString().trim() ?? '';
         setState(() {
           _avatarUrl = res['avatar_url'] as String?;
+          if (dbName.isNotEmpty) {
+            _teacherName = dbName;
+          }
         });
       }
     } catch (e) {
@@ -120,7 +126,7 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
     return [
       TeacherHomeTab(
         userId: widget.userId,
-        userName: widget.userName,
+        userName: _teacherName,
         filterCategory: _filterCategory,
       ),
       CategoriesTab(
@@ -140,6 +146,13 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
             });
           }
         },
+        onNameUpdated: (newName) {
+          if (mounted && newName.trim().isNotEmpty) {
+            setState(() {
+              _teacherName = newName.trim();
+            });
+          }
+        },
       ),
     ];
   }
@@ -149,10 +162,12 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
       return Container(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: isActive ? Border.all(color: const Color(0xFF724F96), width: 2) : null,
+          border: isActive
+              ? Border.all(color: const Color(0xFF724F96), width: 2)
+              : null,
         ),
         child: CircleAvatar(
-          radius: 12, // match normal icon size
+          radius: 12,
           backgroundColor: Colors.transparent,
           backgroundImage: CachedNetworkImageProvider(_avatarUrl!),
         ),
@@ -170,17 +185,17 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
     final navBg = isDark ? const Color(0xFF1A1A1A) : Colors.white;
     final unselectedColor = isDark
         ? Colors.white54
-        : const Color(0xFF2A1B38).withOpacity(0.5);
+        : const Color(0xFF2A1B38).withValues(alpha: 0.5);
 
     return PopScope(
       canPop: false,
-      onPopInvoked: (didPop) {
+      onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
           if (_currentIndex != 0) {
-            // Ø§Ù„Ø±Ø¬ÙˆØ¹ Ù„Ù„ØµÙØ­Ø© Ø§Ù„Ø±Ø¦ÙŠØ³ÙŠØ© Ø£ÙˆÙ„Ø§Ù‹
+            // الرجوع للصفحة الرئيسية أولاً
             setState(() => _currentIndex = 0);
           } else {
-            // Ø§Ù„Ø®Ø±ÙˆØ¬ Ù…Ù† Ø§Ù„ØªØ·Ø¨ÙŠÙ‚ Ù„Ù„Ø´Ø§Ø´Ø© Ø§Ù„Ø±Ø¦ÙŠØ³ÙŠØ© Ù„Ù„Ù‡Ø§ØªÙ Ø¨Ø¯ÙˆÙ† ØªØ³Ø¬ÙŠÙ„ Ø®Ø±ÙˆØ¬
+            // الخروج من التطبيق للشاشة الرئيسية للهاتف بدون تسجيل خروج
             SystemNavigator.pop();
           }
         }
@@ -188,117 +203,115 @@ class _TeacherMainLayoutState extends State<TeacherMainLayout> {
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-        backgroundColor: bgColor,
-        appBar: AppBar(
           backgroundColor: bgColor,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          centerTitle: true,
-          iconTheme: IconThemeData(color: iconColor),
-          title: Text(
-            'SMART',
-            style: TextStyle(
-              color: iconColor,
-              fontSize: 32,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'smart_font',
-              letterSpacing: 2,
+          appBar: AppBar(
+            backgroundColor: bgColor,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            centerTitle: true,
+            iconTheme: IconThemeData(color: iconColor),
+            title: Text(
+              'SMART',
+              style: TextStyle(
+                color: iconColor,
+                fontSize: 32,
+                fontWeight: FontWeight.w900,
+                fontFamily: 'smart_font',
+                letterSpacing: 2,
+              ),
             ),
-          ),
-          actions: [
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                IconButton(
-                  icon: const Icon(CupertinoIcons.bell_fill, size: 28),
-                  color: iconColor,
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            NotificationsScreen(
-                              teacherId: widget.userId,
-                              teacherName: widget.userName,
-                            ),
-                      ),
-                    );
-                    _fetchUnreadCount();
-                  },
-                ),
-                if (_unreadCount > 0)
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$_unreadCount',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+            actions: [
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  IconButton(
+                    icon: const Icon(CupertinoIcons.bell_fill, size: 28),
+                    color: iconColor,
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => NotificationsScreen(
+                            teacherId: widget.userId,
+                            teacherName: _teacherName,
+                          ),
+                        ),
+                      );
+                      _fetchUnreadCount();
+                    },
+                  ),
+                  if (_unreadCount > 0)
+                    Positioned(
+                      top: 10,
+                      left: 10,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '$_unreadCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                ],
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          drawer: TeacherDrawer(
+            userName: _teacherName,
+            userId: widget.userId,
+            avatarUrl: _avatarUrl,
+          ),
+          body: SafeArea(child: _pages[_currentIndex]),
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              color: navBg,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 10,
+                  offset: const Offset(0, -4),
+                ),
               ],
             ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        drawer: TeacherDrawer(
-          userName: widget.userName, 
-          userId: widget.userId,
-          avatarUrl: _avatarUrl,
-        ),
-        body: SafeArea(child: _pages[_currentIndex]),
-        bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            color: navBg,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.08),
-                blurRadius: 10,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: BottomNavigationBar(
-            currentIndex: _currentIndex,
-            onTap: (index) => setState(() => _currentIndex = index),
-            backgroundColor: navBg,
-            selectedItemColor: const Color(0xFF724F96),
-            unselectedItemColor: unselectedColor,
-            showUnselectedLabels: true,
-            type: BottomNavigationBarType.fixed,
-            items: [
-              const BottomNavigationBarItem(
-                icon: Icon(Icons.home_rounded),
-                label: 'Ø§Ù„Ø±Ø¦ÙŠØ³ÙŠØ©',
-              ),
-              const BottomNavigationBarItem(
-                icon: Icon(Icons.people_alt_rounded),
-                label: 'Ø§Ù„ÙØ¦Ø§Øª',
-              ),
-              const BottomNavigationBarItem(
-                icon: Icon(Icons.settings_rounded),
-                label: 'Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª',
-              ),
-              BottomNavigationBarItem(
-                icon: _buildProfileIcon(isActive: _currentIndex == 3),
-                label: 'Ø§Ù„Ø¨Ø±ÙˆÙØ§ÙŠÙ„',
-              ),
-            ],
+            child: BottomNavigationBar(
+              currentIndex: _currentIndex,
+              onTap: (index) => setState(() => _currentIndex = index),
+              backgroundColor: navBg,
+              selectedItemColor: const Color(0xFF724F96),
+              unselectedItemColor: unselectedColor,
+              showUnselectedLabels: true,
+              type: BottomNavigationBarType.fixed,
+              items: [
+                const BottomNavigationBarItem(
+                  icon: Icon(Icons.home_rounded),
+                  label: 'الرئيسية',
+                ),
+                const BottomNavigationBarItem(
+                  icon: Icon(Icons.people_alt_rounded),
+                  label: 'الفئات',
+                ),
+                const BottomNavigationBarItem(
+                  icon: Icon(Icons.settings_rounded),
+                  label: 'الإعدادات',
+                ),
+                BottomNavigationBarItem(
+                  icon: _buildProfileIcon(isActive: _currentIndex == 3),
+                  label: 'البروفايل',
+                ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
 }
-

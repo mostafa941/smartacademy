@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 
@@ -57,7 +57,7 @@ class _CategoriesTabState extends State<CategoriesTab> {
     final textColor = isDark ? Colors.white : const Color(0xFF2A1B38);
 
     if (_isLoading) {
-      return const SkeletonListLoading(itemCount: 4);
+      return const SkeletonCategoriesList(itemCount: 4);
     }
 
     if (_stages.isEmpty) {

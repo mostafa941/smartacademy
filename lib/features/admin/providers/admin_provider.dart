@@ -11,10 +11,11 @@ class AdminProvider extends ChangeNotifier {
   SupabaseClient get _supabase => _supabaseOverride ?? Supabase.instance.client;
 
   static const List<String> defaultAgeGroups = ['Baby Class', 'KG1', 'KG2'];
-  List<String> _ageGroups = List<String>.from(defaultAgeGroups);
 
-  /// All available age groups (defaults + Supabase `stages` + existing students/teachers).
-  List<String> get ageGroups => List.unmodifiable(_ageGroups);
+  /// Preset age groups exposed in the admin dashboard (`Baby Class`, `KG1`, `KG2`).
+  /// Custom age groups entered manually are saved to Supabase `stages` without
+  /// adding extra presets to the dashboard lists.
+  List<String> get ageGroups => List.unmodifiable(defaultAgeGroups);
 
   // بيانات الأدمن (الاسم والوصف) للعرض في الـ Sidebar
   String _adminName = 'مدير النظام';
@@ -240,17 +241,7 @@ class AdminProvider extends ChangeNotifier {
       final reportsRes = await _supabase.from('daily_reports').select();
       _dailyReports = List<Map<String, dynamic>>.from(reportsRes);
 
-      List<String> dbStageNames = [];
-      try {
-        final stagesRes = await _supabase.from('stages').select('name');
-        dbStageNames = List<Map<String, dynamic>>.from(stagesRes)
-            .map((s) => s['name']?.toString().trim() ?? '')
-            .where((name) => name.isNotEmpty)
-            .toList();
-      } catch (e) {
-        debugPrint('Error fetching stages: $e');
-      }
-      _rebuildAgeGroups(dbStageNames);
+
 
       if (_selectedStudent != null) {
         final updated =
@@ -268,12 +259,12 @@ class AdminProvider extends ChangeNotifier {
     }
   }
 
-  /// Resolves [rawName] to a matching canonical existing age group (case-insensitive)
-  /// or returns the trimmed string when it represents a new custom age group.
+  /// Resolves [rawName] to a matching preset age group (case-insensitive)
+  /// or returns the trimmed string when it represents a custom age group.
   String resolveAgeGroupName(String rawName) {
     final trimmed = rawName.trim();
     if (trimmed.isEmpty) return '';
-    for (final existing in _ageGroups) {
+    for (final existing in defaultAgeGroups) {
       if (existing.toLowerCase() == trimmed.toLowerCase()) {
         return existing;
       }
@@ -281,48 +272,9 @@ class AdminProvider extends ChangeNotifier {
     return trimmed;
   }
 
-  void _registerAgeGroupLocally(String rawName) {
-    final resolved = resolveAgeGroupName(rawName);
-    if (resolved.isNotEmpty && !_ageGroups.contains(resolved)) {
-      _ageGroups.add(resolved);
-    }
-  }
-
-  void _rebuildAgeGroups(Iterable<String> dbStages) {
-    final rebuilt = <String>[];
-    final seenLower = <String>{};
-
-    void addCandidate(String raw) {
-      final trimmed = raw.trim();
-      if (trimmed.isEmpty || trimmed == 'غير محدد') return;
-      if (seenLower.add(trimmed.toLowerCase())) {
-        rebuilt.add(trimmed);
-      }
-    }
-
-    for (final stage in defaultAgeGroups) {
-      addCandidate(stage);
-    }
-    for (final stage in dbStages) {
-      addCandidate(stage);
-    }
-    for (final student in _students) {
-      addCandidate((student['age_group'] ?? '').toString());
-    }
-    for (final teacher in _teachers) {
-      final raw = (teacher['age_group'] ?? '').toString();
-      for (final part in raw.split(',')) {
-        addCandidate(part);
-      }
-    }
-
-    _ageGroups = rebuilt;
-  }
-
   Future<dynamic> _getOrCreateStageId(String stageName) async {
     final resolved = resolveAgeGroupName(stageName);
     if (resolved.isEmpty) return null;
-    _registerAgeGroupLocally(resolved);
 
     final stageRes = await _supabase
         .from('stages')
@@ -615,7 +567,6 @@ class AdminProvider extends ChangeNotifier {
       }).select().single();
 
       final studentId = studentRes['id'];
-      _registerAgeGroupLocally(resolvedAgeGroup);
 
       // 2. جلب أو إنشاء المرحلة في جدول stages للحصول على stage_id
       dynamic stageId;
@@ -714,7 +665,6 @@ class AdminProvider extends ChangeNotifier {
         'age_group': resolvedAgeGroup,
       }).eq('id', id);
 
-      _registerAgeGroupLocally(resolvedAgeGroup);
       try {
         await _getOrCreateStageId(resolvedAgeGroup);
       } catch (stageErr) {

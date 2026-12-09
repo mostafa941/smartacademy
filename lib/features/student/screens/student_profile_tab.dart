@@ -1,13 +1,12 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
-import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/widgets/skeleton_loading.dart';
 import '../../../providers/theme_provider.dart';
-import '../providers/student_provider.dart';
 import '../../../services/cloudinary_service.dart';
+import '../providers/student_provider.dart';
 
 class StudentProfileTab extends StatefulWidget {
   final String userId;
@@ -37,30 +36,31 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
       final secureUrl = await CloudinaryService.uploadImage(pickedFile);
 
       if (secureUrl != null) {
-        // Save to Supabase
         await Supabase.instance.client
             .from('students')
             .update({'photo_url': secureUrl})
             .eq('id', widget.userId);
 
         if (mounted) {
-          // Refresh provider
-          context.read<StudentProvider>().fetchStudentData(widget.userId, isParentPhone: false);
+          context.read<StudentProvider>().fetchStudentData(
+                widget.userId,
+                isParentPhone: false,
+              );
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('ØªÙ… ØªØ­Ø¯ÙŠØ« Ø§Ù„ØµÙˆØ±Ø© Ø¨Ù†Ø¬Ø§Ø­!')),
+            const SnackBar(content: Text('تم تحديث الصورة بنجاح!')),
           );
         }
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('ÙØ´Ù„ ÙÙŠ Ø±ÙØ¹ Ø§Ù„ØµÙˆØ±Ø©.')),
+            const SnackBar(content: Text('فشل في رفع الصورة.')),
           );
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ø­Ø¯Ø« Ø®Ø·Ø£: $e')),
+          SnackBar(content: Text('حدث خطأ: $e')),
         );
       }
     } finally {
@@ -88,8 +88,10 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
       });
     }
 
-    final studentName = (student.name.trim().isNotEmpty) ? student.name : 'Ø·Ø§Ù„Ø¨';
-    final studentGrade = (student.grade.trim().isNotEmpty) ? student.grade : 'ØºÙŠØ± Ù…Ø­Ø¯Ø¯';
+    final studentName =
+        student.name.trim().isNotEmpty ? student.name : 'طالب';
+    final studentGrade =
+        student.grade.trim().isNotEmpty ? student.grade : 'غير محدد';
     final initial = studentName.isNotEmpty ? studentName[0] : '?';
 
     return SingleChildScrollView(
@@ -105,7 +107,7 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
               iconAlignment: IconAlignment.end,
               icon: Icon(Icons.arrow_forward_rounded, color: textColor),
               label: Text(
-                'Ø¹ÙˆØ¯Ø© Ø§Ù„Ù‚Ø§Ø¦Ù…Ø©',
+                'عودة القائمة',
                 style: TextStyle(
                   color: textColor,
                   fontWeight: FontWeight.bold,
@@ -126,7 +128,9 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
               radius: 50,
               backgroundColor: Colors.grey.shade300,
               backgroundImage:
-                  student.photoUrl != null && student.photoUrl!.isNotEmpty ? CachedNetworkImageProvider(student.photoUrl!) : null,
+                  student.photoUrl != null && student.photoUrl!.isNotEmpty
+                      ? CachedNetworkImageProvider(student.photoUrl!)
+                      : null,
               child: (student.photoUrl == null || student.photoUrl!.isEmpty)
                   ? Text(
                       initial,
@@ -153,7 +157,7 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Ø§Ù„ØµÙ: $studentGrade',
+            'الصف: $studentGrade',
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.grey,
@@ -175,7 +179,7 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
               ),
             ),
             child: const Text(
-              'Ø¹ÙˆØ¯Ø© Ù„Ù„Ø±Ø¦ÙŠØ³ÙŠØ©',
+              'عودة للرئيسية',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
           ),
@@ -214,7 +218,7 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
 
           // Parent Phone
           Text(
-            'Ø±Ù‚Ù… Ù‡Ø§ØªÙ ÙˆÙ„ÙŠ Ø§Ù„Ø£Ù…Ø±:',
+            'رقم هاتف ولي الأمر:',
             style: TextStyle(color: textColor, fontSize: 14),
           ),
           const SizedBox(height: 8),
@@ -235,7 +239,7 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
 
           // Upload Image Placeholder
           Text(
-            'Ø§Ø±ÙØ¹ Ø§Ù„ØµÙˆØ±Ø© Ø§Ù„Ø´Ø®ØµÙŠØ©:',
+            'ارفع الصورة الشخصية:',
             style: TextStyle(color: textColor, fontSize: 14),
           ),
           const SizedBox(height: 8),
@@ -255,9 +259,16 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
                       ? const SizedBox(
                           width: 24,
                           height: 24,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
                         )
-                      : const Icon(Icons.upload_rounded, color: Colors.white, size: 32),
+                      : const Icon(
+                          Icons.upload_rounded,
+                          color: Colors.white,
+                          size: 32,
+                        ),
                 ),
               ),
             ),
@@ -268,4 +279,3 @@ class _StudentProfileTabState extends State<StudentProfileTab> {
     );
   }
 }
-
